@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 
-const WORKER_API_BASE_URL = process.env.WORKER_API_BASE_URL || "http://localhost:8787";
+const WORKER_API_BASE_URL =
+  process.env.NEXT_PUBLIC_WORKER_API_BASE_URL ||
+  "https://vidscreener.niksh-hiremath.workers.dev";
 
 export type SessionUser = {
   id: number;
