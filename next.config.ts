@@ -1,14 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  async rewrites() {
-    return [
-      {
-        source: "/api/:path*",
-        destination: `${process.env.NEXT_PUBLIC_WORKER_API_BASE_URL || "http://localhost:8787"}/api/:path*`,
-      },
-    ];
-  },
+  /* config options here */
 };
 
 export default nextConfig;
