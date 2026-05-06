@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { WORKER_API_BASE_URL } from "../../../../lib/api";
+import { WORKER_API_BASE_URL } from "../../../../../lib/api";
 
 type FormField = {
   label: string;

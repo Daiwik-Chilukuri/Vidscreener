@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { WORKER_API_BASE_URL } from "../../../lib/api";
+import { WORKER_API_BASE_URL } from "../../../../lib/api";
 
 type Evaluator = {
   id: number;

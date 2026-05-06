@@ -9,6 +9,7 @@ declare namespace Cloudflare {
 		BUCKET: R2Bucket;
 		DB: D1Database;
 		JWT_SECRET: string;
+		APP_URL?: string;
 	}
 }
 interface Env extends Cloudflare.Env {}

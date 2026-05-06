@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import VideoPlayerCard from "../../VideoPlayerCard";
-import { WORKER_API_BASE_URL } from "../../../lib/api";
+import { WORKER_API_BASE_URL } from "../../../../lib/api";
 
 type Video = {
   id: number;

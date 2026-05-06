@@ -87,7 +87,8 @@ export async function handleLogout(req: Request, env: Env, db: any) {
 
 export async function handleRegister(req: Request, env: Env, db: any) {
   try {
-    const { email, password, name, phone, roleName } = await req.json();
+    const body = await req.json() as { email?: string; password?: string; name?: string; phone?: string; roleName?: string };
+    const { email, password, name, phone, roleName } = body;
     const corsHeaders = getCorsHeaders(req, env);
     if (!email || !password || !name || !roleName) {
       return json({ error: "Missing required fields" }, 400, corsHeaders);
@@ -111,7 +112,8 @@ export async function handleRegister(req: Request, env: Env, db: any) {
 
 export async function handleLogin(req: Request, env: Env, db: any) {
   try {
-    const { email, password } = await req.json();
+    const body = await req.json() as { email?: string; password?: string };
+    const { email, password } = body;
     const corsHeaders = getCorsHeaders(req, env);
     if (!email || !password) {
       return json({ error: "Missing credentials" }, 400, corsHeaders);
@@ -148,7 +150,8 @@ export async function handleLogin(req: Request, env: Env, db: any) {
 export async function handleForgotPassword(req: Request, env: Env, db: any) {
   const corsHeaders = getCorsHeaders(req, env);
   try {
-    const { email } = await req.json();
+    const body = await req.json() as { email?: string };
+    const { email } = body;
     if (!email || typeof email !== "string") {
       return json({ error: "Email is required" }, 400, corsHeaders);
     }
@@ -195,7 +198,8 @@ export async function handleForgotPassword(req: Request, env: Env, db: any) {
 export async function handleResetPassword(req: Request, env: Env, db: any) {
   const corsHeaders = getCorsHeaders(req, env);
   try {
-    const { token, email, password } = await req.json();
+    const body = await req.json() as { token?: string; email?: string; password?: string };
+    const { token, email, password } = body;
 
     if (!token || !email || !password) {
       return json({ error: "Token, email, and new password are required" }, 400, corsHeaders);
@@ -262,7 +266,8 @@ export async function handleCreateOrganization(req: Request, env: Env, db: any) 
     if (user.organizationId) {
       return json({ error: "Already in an organization" }, 400, corsHeaders);
     }
-    const { name } = await req.json();
+    const body = await req.json() as { name?: string };
+    const { name } = body;
     if (!name || typeof name !== "string") {
       return json({ error: "Organization name required" }, 400, corsHeaders);
     }
@@ -314,7 +319,7 @@ export async function handleUpdateUserProfile(req: Request, env: Env, db: any) {
       return json({ error: "Unauthorized" }, 403, corsHeaders);
     }
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     if (!name) {
       return json({ error: "Name is required" }, 400, corsHeaders);
@@ -344,7 +349,8 @@ export async function handleChangePassword(req: Request, env: Env, db: any) {
       return json({ error: "Unauthorized" }, 403, corsHeaders);
     }
 
-    const { currentPassword, newPassword } = await req.json();
+    const body = await req.json() as { currentPassword?: string; newPassword?: string };
+    const { currentPassword, newPassword } = body;
 
     if (!currentPassword || !newPassword) {
       return json({ error: "Current password and new password are required" }, 400, corsHeaders);
@@ -433,7 +439,7 @@ export async function handleAddOrganizationAdmin(req: Request, env: Env, db: any
       return json({ error: "Only superadmin can add admins" }, 403, corsHeaders);
     }
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const password = typeof body.password === "string" ? body.password : "";
@@ -511,7 +517,8 @@ export async function handleRemoveOrganizationAdmin(req: Request, env: Env, db: 
       return json({ error: "Only superadmin can remove admins" }, 403, corsHeaders);
     }
 
-    const { adminUserId } = await req.json();
+    const body = await req.json() as { adminUserId?: number };
+    const { adminUserId } = body;
     if (typeof adminUserId !== "number") {
       return json({ error: "adminUserId is required" }, 400, corsHeaders);
     }
@@ -612,7 +619,7 @@ export async function handleUpdateUserRole(req: Request, env: Env, db: any, user
 
     const isSuperAdmin = organization.createdBy === currentUser.id;
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const newRoleName = typeof body.role === "string" ? body.role.trim().toLowerCase() : "";
 
     const validRoles = ["admin", "evaluator", "submitter"];
@@ -731,7 +738,8 @@ export async function handleRenameOrganization(req: Request, env: Env, db: any) 
       return json({ error: "Only superadmin can rename organization" }, 403, corsHeaders);
     }
 
-    const { name } = await req.json();
+    const body = await req.json() as { name?: string };
+    const { name } = body;
     const nextName = typeof name === "string" ? name.trim() : "";
     if (!nextName) {
       return json({ error: "Organization name is required" }, 400, corsHeaders);
@@ -763,7 +771,8 @@ export async function handleTransferSuperadmin(req: Request, env: Env, db: any) 
       return json({ error: "Only superadmin can transfer superadmin" }, 403, corsHeaders);
     }
 
-    const { newSuperadminUserId } = await req.json();
+    const body = await req.json() as { newSuperadminUserId?: number };
+    const { newSuperadminUserId } = body;
     if (typeof newSuperadminUserId !== "number") {
       return json({ error: "newSuperadminUserId is required" }, 400, corsHeaders);
     }
@@ -907,7 +916,8 @@ export async function handleCreateProject(req: Request, env: Env, db: any) {
       return json({ error: "Unauthorized" }, 403, corsHeaders);
     }
 
-    const { name, description } = await req.json();
+    const body = await req.json() as { name?: string; description?: string };
+    const { name, description } = body;
     const projectName = typeof name === "string" ? name.trim() : "";
     const projectDescription = typeof description === "string" ? description.trim() : null;
 
@@ -988,7 +998,7 @@ export async function handleUpdateProject(
       return json({ error: "Project not found" }, 404, corsHeaders);
     }
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const { name, description, status } = body;
 
     const updates: Record<string, unknown> = {};
@@ -1481,7 +1491,7 @@ export async function handleProjectRubrics(req: Request, env: Env, db: any, proj
       return json({ rubrics }, 200, corsHeaders);
     }
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const incomingRubrics = Array.isArray(body.rubrics) ? body.rubrics : [];
     const normalizedRubrics = incomingRubrics
       .map((rubric: any, index: number) => {
@@ -1554,7 +1564,7 @@ export async function handleUpdateProjectRubric(req: Request, env: Env, db: any,
     }
     const existing = existingRubrics[0];
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const { title, description, weight } = body;
 
     const updates: Record<string, unknown> = {};
@@ -1677,7 +1687,7 @@ export async function handleProjectForm(req: Request, env: Env, db: any, project
       return json({ fields }, 200, corsHeaders);
     }
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const fields = normalizeProjectFormFields(body.fields);
     if (!fields.some((field: any) => isMandatoryVideoField(field))) {
       return json(
@@ -1753,7 +1763,7 @@ export async function handleProjectFormField(req: Request, env: Env, db: any, pr
     }
 
     if (req.method === "PATCH") {
-      const body = await req.json();
+      const body = await req.json() as any;
       const { label, type, required, attachmentTypes } = body;
 
       if (typeof label === "string") {
@@ -1817,7 +1827,7 @@ export async function handleAddProjectFormField(req: Request, env: Env, db: any,
     const project = await getProjectForAdmin(db, user, projectId);
     if (!project) return json({ error: "Project not found" }, 404, corsHeaders);
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const { label, type, required, attachmentTypes } = body;
 
     const newField: Record<string, unknown> = {
@@ -2023,7 +2033,7 @@ export async function handleAssignProjectEvaluator(req: Request, env: Env, db: a
     const project = await getProjectForAdmin(db, user, projectId);
     if (!project) return json({ error: "Project not found" }, 404, corsHeaders);
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const mode = body.mode === "existing" ? "existing" : "new";
     let evaluatorId: number | null = null;
 
@@ -2293,7 +2303,7 @@ export async function handleAssignProjectVideos(
     const project = await getProjectForAdmin(db, user, projectId);
     if (!project) return json({ error: "Project not found" }, 404, corsHeaders);
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const allocations = Array.isArray(body.allocations) ? body.allocations : [];
 
     const assignmentRows = await db
@@ -2369,7 +2379,7 @@ export async function handleUnassignVideos(
     const project = await getProjectForAdmin(db, user, projectId);
     if (!project) return json({ error: "Project not found" }, 404, corsHeaders);
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const { evaluatorId, count } = body;
     const unassignCount = Math.max(0, Math.floor(Number(count) || 0));
 
@@ -2416,7 +2426,8 @@ export async function handleRemoveProjectEvaluator(
     const project = await getProjectForAdmin(db, user, projectId);
     if (!project) return json({ error: "Project not found" }, 404, corsHeaders);
 
-    const { evaluatorId } = await req.json();
+    const body = await req.json() as { evaluatorId?: number };
+    const { evaluatorId } = body;
     const evaluatorIdNum = Number(evaluatorId);
     if (!Number.isFinite(evaluatorIdNum)) {
       return json({ error: "evaluatorId is required" }, 400, corsHeaders);
@@ -2692,7 +2703,7 @@ export async function handleSaveEvaluatorReview(
     const ctx = await getEvaluatorVideoContext(db, user, videoAttachmentId);
     if (!ctx) return json({ error: "Video not found in your queue" }, 404, corsHeaders);
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const rubricBreakdown = Array.isArray(body.rubricBreakdown) ? body.rubricBreakdown : [];
 
     const rubricRows = await db
@@ -2852,7 +2863,7 @@ export async function handleShareFormWithSubmitters(
     const project = await getProjectForAdmin(db, user, projectId);
     if (!project) return json({ error: "Project not found" }, 404, corsHeaders);
 
-    const body = await req.json();
+    const body = await req.json() as any;
     const emails: string[] = Array.isArray(body.emails)
       ? body.emails.map((e: unknown) => (typeof e === "string" ? e.trim().toLowerCase() : "")).filter(Boolean)
       : [];
