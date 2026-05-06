@@ -79,7 +79,7 @@ export async function handleLogout(req: Request, env: Env, db: any) {
     status: 200,
     headers: {
       ...corsHeaders,
-      "Set-Cookie": "token=; Path=/; HttpOnly; Max-Age=0",
+      "Set-Cookie": "token=; Path=/; HttpOnly; Max-Age=0; SameSite=None; Secure",
       "Content-Type": "application/json",
     },
   });
@@ -135,7 +135,7 @@ export async function handleLogin(req: Request, env: Env, db: any) {
       status: 200,
       headers: {
         ...corsHeaders,
-        "Set-Cookie": `token=${jwt}; Path=/; HttpOnly; Max-Age=${60 * 60 * 24 * 7}`,
+        "Set-Cookie": `token=${jwt}; Path=/; HttpOnly; Max-Age=${60 * 60 * 24 * 7}; SameSite=None; Secure`,
         "Content-Type": "application/json",
       },
     });
