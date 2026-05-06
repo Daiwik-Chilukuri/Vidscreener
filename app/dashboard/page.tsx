@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import AdminSnapshot from "./AdminSnapshot";
 import EvaluatorSnapshot from "./EvaluatorSnapshot";
+import CreateOrganizationForm from "./CreateOrganizationForm";
 import { getDashboardContext } from "./data";
 
 export default async function DashboardPage() {
@@ -11,6 +12,25 @@ export default async function DashboardPage() {
   // Submitters have their own dedicated portal
   if (user.role === "submitter") {
     redirect("/dashboard/submitter/applications");
+  }
+
+  // Admins without an organization need to create or join one
+  if (user.role === "admin" && !organization) {
+    return (
+      <div className="space-y-5">
+        <section className="rounded-2xl p-6 md:p-7">
+          <p className="text-xs uppercase tracking-wide text-[var(--color-primary)]">Setup Required</p>
+          <h1 className="text-2xl md:text-3xl font-semibold mt-2 text-[var(--color-text)]">
+            Welcome{user.name ? `, ${user.name.split(" ")[0]}` : ""}
+          </h1>
+          <p className="text-sm text-[var(--color-text-muted)] mt-2 max-w-3xl">
+            You need to create or join an organization to start using VidScreener.
+          </p>
+        </section>
+
+        <CreateOrganizationForm />
+      </div>
+    );
   }
 
   if (user.role === "reviewer" || user.role === "evaluator") {

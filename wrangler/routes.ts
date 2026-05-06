@@ -79,7 +79,7 @@ export async function handleLogout(req: Request, env: Env, db: any) {
     status: 200,
     headers: {
       ...corsHeaders,
-      "Set-Cookie": "token=; Path=/; HttpOnly; Max-Age=0; SameSite=None; Secure",
+      "Set-Cookie": "token=; Path=/; HttpOnly; SameSite=None; Secure; Max-Age=0",
       "Content-Type": "application/json",
     },
   });
@@ -135,7 +135,7 @@ export async function handleLogin(req: Request, env: Env, db: any) {
       status: 200,
       headers: {
         ...corsHeaders,
-        "Set-Cookie": `token=${jwt}; Path=/; HttpOnly; Max-Age=${60 * 60 * 24 * 7}; SameSite=None; Secure`,
+        "Set-Cookie": `token=${jwt}; Path=/; HttpOnly; SameSite=None; Secure; Max-Age=${60 * 60 * 24 * 7}`,
         "Content-Type": "application/json",
       },
     });
@@ -835,8 +835,13 @@ export async function handleProjectsList(req: Request, env: Env, db: any) {
   const corsHeaders = getCorsHeaders(req, env);
   try {
     const user = await getUserWithRole(req, env, db);
-    if (!user || user.role !== "admin" || !user.organizationId) {
+    if (!user || user.role !== "admin") {
       return json({ error: "Unauthorized" }, 403, corsHeaders);
+    }
+
+    // If admin has no organization yet, return empty projects
+    if (!user.organizationId) {
+      return json({ projects: [], summary: { totalProjects: 0, activeProjects: 0 } }, 200, corsHeaders);
     }
 
     const projects = await db
@@ -2094,8 +2099,13 @@ export async function handleAdminVideosGrouped(req: Request, env: Env, db: any) 
   const corsHeaders = getCorsHeaders(req, env);
   try {
     const user = await getUserWithRole(req, env, db);
-    if (!user || user.role !== "admin" || !user.organizationId) {
+    if (!user || user.role !== "admin") {
       return json({ error: "Unauthorized" }, 403, corsHeaders);
+    }
+
+    // If admin has no organization yet, return empty
+    if (!user.organizationId) {
+      return json({ grouped: [] }, 200, corsHeaders);
     }
 
     const projects = await db
@@ -2143,8 +2153,13 @@ export async function handleAdminEvaluatorsGrouped(req: Request, env: Env, db: a
   const corsHeaders = getCorsHeaders(req, env);
   try {
     const user = await getUserWithRole(req, env, db);
-    if (!user || user.role !== "admin" || !user.organizationId) {
+    if (!user || user.role !== "admin") {
       return json({ error: "Unauthorized" }, 403, corsHeaders);
+    }
+
+    // If admin has no organization yet, return empty
+    if (!user.organizationId) {
+      return json({ grouped: [] }, 200, corsHeaders);
     }
 
     const projects = await db

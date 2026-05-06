@@ -3,11 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-
-const WORKER_API_BASE_URL =
-  process.env.NEXT_PUBLIC_WORKER_API_BASE_URL ||
-  process.env.WORKER_API_BASE_URL ||
-  "http://localhost:8787";
+import { WORKER_API_BASE_URL } from "../../../../lib/api";
 
 type FormField = {
   label: string;

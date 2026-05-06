@@ -122,18 +122,23 @@ export default function DashboardShell({
   const [collapsed, setCollapsed] = useState(false);
   const isReviewDetailRoute =
     pathname.startsWith("/dashboard/review-queue/") && pathname !== "/dashboard/review-queue";
+  const hasOrg = Boolean(user.organizationId);
 
-  const navItems = useMemo(
-    () =>
-      user.role === "admin"
-        ? ADMIN_NAV_ITEMS
-        : user.role === "reviewer" || user.role === "evaluator"
-          ? EVALUATOR_NAV_ITEMS
-          : user.role === "submitter"
-            ? SUBMITTER_NAV_ITEMS
-            : DEFAULT_NAV_ITEMS,
-    [user.role]
-  );
+  const navItems = useMemo(() => {
+    if (user.role === "admin" && !hasOrg) {
+      return DEFAULT_NAV_ITEMS;
+    }
+    if (user.role === "admin") {
+      return ADMIN_NAV_ITEMS;
+    }
+    if (user.role === "reviewer" || user.role === "evaluator") {
+      return EVALUATOR_NAV_ITEMS;
+    }
+    if (user.role === "submitter") {
+      return SUBMITTER_NAV_ITEMS;
+    }
+    return DEFAULT_NAV_ITEMS;
+  }, [user.role, hasOrg]);
 
   const userTitle = user.name || user.email;
   const accentActive = "bg-[var(--glow-primary)] border border-[var(--color-primary)]/40 text-[var(--color-primary)]";
