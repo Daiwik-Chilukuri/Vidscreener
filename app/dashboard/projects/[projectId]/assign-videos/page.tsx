@@ -16,7 +16,28 @@ type Evaluator = {
   assignedCount: number;
 };
 
+type ErrorPayload = { error?: string };
+type AssignmentContextResponse = {
+  project?: { name?: string };
+  totalVideos?: number;
+  unassignedVideos?: number;
+  evaluators?: Evaluator[];
+} & ErrorPayload;
+type AssignResponse = { assignedVideos?: number } & ErrorPayload;
+
 type Mode = "assign" | "remove";
+
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    return (payload as { error: string }).error;
+  }
+  return fallback;
+}
 
 export default function AssignVideosPage() {
   const params = useParams<{ projectId: string }>();
@@ -53,8 +74,8 @@ export default function AssignVideosPage() {
         method: "GET",
         credentials: "include",
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to load assignment context");
+      const payload = (await res.json()) as AssignmentContextResponse;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to load assignment context"));
       setProjectName(payload.project?.name || "");
       setTotalVideos(payload.totalVideos || 0);
       setUnassignedVideos(payload.unassignedVideos || 0);
@@ -136,8 +157,8 @@ export default function AssignVideosPage() {
         credentials: "include",
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to assign videos");
+      const data = (await res.json()) as AssignResponse;
+      if (!res.ok) throw new Error(getApiError(data, "Failed to assign videos"));
       setSuccess(`Assigned ${data.assignedVideos} new videos.`);
       setNewAssignments({});
       await load();
@@ -178,8 +199,8 @@ export default function AssignVideosPage() {
           credentials: "include",
           body: JSON.stringify({ evaluatorId: evaluator.id, count: amount }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `Failed to unassign for ${evaluator.name || evaluator.email}`);
+        const data = (await res.json()) as ErrorPayload;
+        if (!res.ok) throw new Error(getApiError(data, `Failed to unassign for ${evaluator.name || evaluator.email}`));
       }
       setSuccess(`Removed ${removeRequestedTotal} video${removeRequestedTotal !== 1 ? "s" : ""} from evaluators.`);
       setRemoveAmounts({});

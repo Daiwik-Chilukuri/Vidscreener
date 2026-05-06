@@ -7,7 +7,7 @@ export const roles = sqliteTable("roles", {
 })
 
 // Organization table
-export const organizations = sqliteTable("organizations", {
+export const organizations: any = sqliteTable("organizations", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   createdBy: integer("created_by").notNull().references(() => users.id),
@@ -16,7 +16,7 @@ export const organizations = sqliteTable("organizations", {
   deletedAt: text("deleted_at"),
 });
 
-export const users = sqliteTable("users", {
+export const users: any = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   email: text("email").notNull().unique(),
   password: text("password").notNull(),

@@ -17,6 +17,12 @@ export type DashboardOrganization = {
   createdBy: number;
 } | null;
 
+type DashboardContextResponse = {
+  user?: DashboardUser;
+  organization?: DashboardOrganization;
+  isSuperAdmin?: boolean;
+};
+
 export async function getDashboardContext() {
   const cookieStore = await cookies();
   const token = cookieStore.get("token")?.value;
@@ -33,9 +39,9 @@ export async function getDashboardContext() {
     return { user: null, organization: null, isSuperAdmin: false };
   }
 
-  const data = await res.json();
+  const data = (await res.json()) as DashboardContextResponse;
   return {
-    user: data.user as DashboardUser,
+    user: (data.user || null) as DashboardUser | null,
     organization: (data.organization || null) as DashboardOrganization,
     isSuperAdmin: Boolean(data.isSuperAdmin),
   };

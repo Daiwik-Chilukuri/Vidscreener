@@ -15,6 +15,8 @@ type Program = {
   hasSubmitted: boolean;
 };
 
+type ExploreResponse = { programs?: Program[]; error?: string };
+
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
@@ -53,7 +55,8 @@ export default function ExploreProgramsPage() {
   useEffect(() => {
     fetch(`${API}/api/submitter/explore`, { credentials: "include" })
       .then((r) => r.json())
-      .then((data) => {
+      .then((raw) => {
+        const data = raw as ExploreResponse;
         if (data.error) throw new Error(data.error);
         setPrograms(data.programs || []);
       })

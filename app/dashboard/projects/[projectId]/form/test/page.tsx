@@ -16,6 +16,22 @@ type FormField = {
   attachmentTypes?: string[];
 };
 
+type ErrorPayload = { error?: string };
+type FormResponse = { fields?: FormField[] } & ErrorPayload;
+type SubmitResponse = { submissionId?: number; attachmentsStored?: number } & ErrorPayload;
+
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    return (payload as { error: string }).error;
+  }
+  return fallback;
+}
+
 const ACCEPT_MAP: Record<string, string> = {
   images: "image/*",
   pdf: "application/pdf,.pdf",
@@ -41,8 +57,8 @@ export default function TestProjectFormPage() {
           method: "GET",
           credentials: "include",
         });
-        const payload = await res.json();
-        if (!res.ok) throw new Error(payload.error || "Failed to load form");
+        const payload = (await res.json()) as FormResponse;
+        if (!res.ok) throw new Error(getApiError(payload, "Failed to load form"));
         setFields(payload.fields || []);
       } catch (e: any) {
         setError(e.message || "Failed to load form");
@@ -76,8 +92,8 @@ export default function TestProjectFormPage() {
         credentials: "include",
         body: formData,
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Submission failed");
+      const payload = (await res.json()) as SubmitResponse;
+      if (!res.ok) throw new Error(getApiError(payload, "Submission failed"));
       setSuccess(
         `Submitted successfully. Submission ID: ${payload.submissionId}. Attachments stored: ${payload.attachmentsStored}.`
       );

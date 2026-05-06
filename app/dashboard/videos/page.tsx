@@ -22,6 +22,8 @@ type Group = {
   videos: Video[];
 };
 
+type VideosResponse = { groups?: Group[]; error?: string };
+
 export default function VideosPage() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
@@ -34,7 +36,7 @@ export default function VideosPage() {
           method: "GET",
           credentials: "include",
         });
-        const payload = await res.json();
+        const payload = (await res.json()) as VideosResponse;
         if (!res.ok) throw new Error(payload.error || "Failed to load videos");
         setGroups(payload.groups || []);
       } catch (e: any) {

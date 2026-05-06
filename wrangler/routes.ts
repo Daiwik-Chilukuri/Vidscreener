@@ -2069,6 +2069,10 @@ export async function handleAssignProjectEvaluator(req: Request, env: Env, db: a
       }
     }
 
+    if (evaluatorId == null) {
+      return json({ error: "Evaluator could not be resolved" }, 400, corsHeaders);
+    }
+
     const existingAssignment = await db
       .select()
       .from(schema.projectEvaluators)
@@ -2290,7 +2294,7 @@ export async function handleAssignProjectVideos(
       }))
       .filter((allocation: any) => Number.isFinite(allocation.evaluatorId) && allocation.additionalCount > 0);
 
-    const requestedTotal = normalized.reduce((sum, a) => sum + a.additionalCount, 0);
+    const requestedTotal = normalized.reduce((sum: number, a: any) => sum + a.additionalCount, 0);
 
     for (const allocation of normalized) {
       if (!validEvaluatorIds.has(allocation.evaluatorId)) {
@@ -2314,7 +2318,7 @@ export async function handleAssignProjectVideos(
     let cursor = 0;
     for (const allocation of normalized) {
       for (let i = 0; i < allocation.additionalCount; i += 1) {
-        const video = randomized[cursor];
+        const video = randomized[cursor] as any;
         if (!video) break;
         cursor += 1;
         await db
@@ -2947,7 +2951,7 @@ export async function handleSubmitterApplications(req: Request, env: Env, db: an
       uniqueShares.map(async (share: any) => {
         const project = projects.find((p: any) => p.id === share.projectId);
         if (!project) return null;
-        const submission = submissionByProjectId.get(project.id) || null;
+        const submission = (submissionByProjectId.get(project.id) || null) as any;
 
         let reviewProgress: { total: number; reviewed: number } | null = null;
         if (submission) {
@@ -2960,7 +2964,7 @@ export async function handleSubmitterApplications(req: Request, env: Env, db: an
           reviewProgress = { total, reviewed };
         }
 
-        const org = orgById.get(project.organizationId) || null;
+        const org = (orgById.get(project.organizationId) || null) as any;
         return {
           shareId: share.id,
           sharedAt: share.sharedAt,
@@ -3128,7 +3132,7 @@ export async function handleSubmitterExplore(req: Request, env: Env, db: any) {
 
     const programs = activeProjects
       .filter((project: any) => {
-        const form = formByProjectId.get(project.id);
+        const form = formByProjectId.get(project.id) as any;
         if (!form) return false;
         try {
           const fields = normalizeProjectFormFields(JSON.parse(form.fieldsJson));
@@ -3136,7 +3140,7 @@ export async function handleSubmitterExplore(req: Request, env: Env, db: any) {
         } catch { return false; }
       })
       .map((project: any) => {
-        const org = orgById.get(project.organizationId) || null;
+        const org = (orgById.get(project.organizationId) || null) as any;
         return {
           id: project.id, name: project.name, description: project.description, createdAt: project.createdAt,
           organization: org ? { id: org.id, name: org.name } : null,
@@ -3152,4 +3156,3 @@ export async function handleSubmitterExplore(req: Request, env: Env, db: any) {
     return json({ error: message }, 500, corsHeaders);
   }
 }
-

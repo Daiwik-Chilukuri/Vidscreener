@@ -12,6 +12,21 @@ type ProjectSummary = { totalProjects: number; activeProjects: number };
 type ProjectResponse = { summary?: ProjectSummary; projects?: Array<{ id: number }> };
 type VideoGroup = { summary?: { totalVideos?: number }; videos?: Array<{ status?: string }> };
 type EvaluatorGroup = { summary?: { totalEvaluators?: number } };
+type ErrorPayload = { error?: string };
+type VideoResponse = { groups?: VideoGroup[] } & ErrorPayload;
+type EvaluatorResponse = { groups?: EvaluatorGroup[] } & ErrorPayload;
+
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    return (payload as { error: string }).error;
+  }
+  return fallback;
+}
 
 export default function AdminSnapshot() {
   const [loading, setLoading] = useState(true);
@@ -29,15 +44,15 @@ export default function AdminSnapshot() {
           fetch(`${WORKER_API_BASE_URL}/api/admin/evaluators`, { credentials: "include" }),
         ]);
 
-        const [projectsJson, videosJson, evaluatorsJson] = await Promise.all([
+        const [projectsJson, videosJson, evaluatorsJson] = (await Promise.all([
           projectsRes.json(),
           videosRes.json(),
           evaluatorsRes.json(),
-        ]);
+        ])) as [ProjectResponse & ErrorPayload, VideoResponse, EvaluatorResponse];
 
-        if (!projectsRes.ok) throw new Error(projectsJson.error || "Failed to load dashboard stats");
-        if (!videosRes.ok) throw new Error(videosJson.error || "Failed to load video stats");
-        if (!evaluatorsRes.ok) throw new Error(evaluatorsJson.error || "Failed to load evaluator stats");
+        if (!projectsRes.ok) throw new Error(getApiError(projectsJson, "Failed to load dashboard stats"));
+        if (!videosRes.ok) throw new Error(getApiError(videosJson, "Failed to load video stats"));
+        if (!evaluatorsRes.ok) throw new Error(getApiError(evaluatorsJson, "Failed to load evaluator stats"));
 
         setProjectPayload(projectsJson || null);
         setVideoGroups(videosJson.groups || []);

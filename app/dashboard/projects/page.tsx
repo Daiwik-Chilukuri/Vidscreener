@@ -26,6 +26,26 @@ type EvaluatorProject = {
   reviewedVideos: number;
 };
 
+type ErrorPayload = { error?: string };
+type ProfileResponse = { user?: { role?: string } } & ErrorPayload;
+type ProjectsResponse = {
+  projects?: AdminProject[];
+  summary?: { totalProjects?: number; activeProjects?: number };
+} & ErrorPayload;
+type EvaluatorProjectsResponse = { projects?: EvaluatorProject[] } & ErrorPayload;
+
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    return (payload as { error: string }).error;
+  }
+  return fallback;
+}
+
 export default function ProjectsPage() {
   const [role, setRole] = useState<string>("");
   const [loadingRole, setLoadingRole] = useState(true);
@@ -37,7 +57,7 @@ export default function ProjectsPage() {
           method: "GET",
           credentials: "include",
         });
-        const payload = await res.json();
+        const payload = (await res.json()) as ProfileResponse;
         if (res.ok) setRole(payload.user?.role || "");
       } finally {
         setLoadingRole(false);
@@ -86,8 +106,8 @@ function AdminProjectsSection() {
         method: "GET",
         credentials: "include",
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to load projects");
+      const payload = (await res.json()) as ProjectsResponse;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to load projects"));
       setProjects(payload.projects || []);
       setTotalProjects(payload.summary?.totalProjects || 0);
       setActiveProjects(payload.summary?.activeProjects || 0);
@@ -113,8 +133,8 @@ function AdminProjectsSection() {
         credentials: "include",
         body: JSON.stringify({ name, description }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to create project");
+      const payload = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to create project"));
       setSuccess("Project created.");
       setName("");
       setDescription("");
@@ -134,8 +154,8 @@ function AdminProjectsSection() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to delete project");
+      const data = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(data, "Failed to delete project"));
       setDeleteTarget(null);
       setDeleteConfirmText("");
       await loadProjects();
@@ -328,8 +348,8 @@ function EvaluatorProjectsSection() {
           method: "GET",
           credentials: "include",
         });
-        const payload = await res.json();
-        if (!res.ok) throw new Error(payload.error || "Failed to load projects");
+        const payload = (await res.json()) as EvaluatorProjectsResponse;
+        if (!res.ok) throw new Error(getApiError(payload, "Failed to load projects"));
         setProjects(payload.projects || []);
       } catch (e: any) {
         setError(e.message || "Failed to load projects");

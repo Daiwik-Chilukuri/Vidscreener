@@ -10,6 +10,8 @@ import RoleSelect from "../components/RoleSelect";
 
 const ROLES = ["Admin", "Reviewer", "Submitter"];
 
+type ErrorPayload = { error?: string };
+
 export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,7 +37,7 @@ export default function RegisterPage() {
         setSuccess(true);
         setTimeout(() => router.push("/login"), 1200);
       } else {
-        const data = await res.json();
+        const data = (await res.json()) as ErrorPayload;
         setError(data.error || "User already exists or invalid details.");
       }
     } catch {

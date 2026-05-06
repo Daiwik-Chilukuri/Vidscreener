@@ -6,6 +6,8 @@ import { useState, useEffect, Suspense } from "react";
 import Footer from "../components/Footer";
 import { WORKER_API_BASE_URL } from "../lib/api";
 
+type ErrorPayload = { error?: string };
+
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -45,7 +47,7 @@ function ResetPasswordForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, email: emailParam, password }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as ErrorPayload;
       if (res.ok) {
         setSuccess(true);
       } else {

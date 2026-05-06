@@ -46,6 +46,20 @@ type Payload = {
   review: { rubricBreakdown: ReviewItem[] };
 };
 
+type ErrorPayload = { error?: string };
+
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    return (payload as { error: string }).error;
+  }
+  return fallback;
+}
+
 type PanelKey = "ai_review" | "review" | "ai_chat" | "rubric" | "submitted_form" | "attachments";
 
 const PANELS: { key: PanelKey; label: string }[] = [
@@ -97,12 +111,12 @@ export default function EvaluatorReviewPage() {
           method: "GET",
           credentials: "include",
         });
-        const payload = await res.json();
+        const payload = (await res.json()) as Payload & ErrorPayload;
 
         let dataToUse: Payload;
 
         if (!res.ok) {
-          throw new Error(payload.error || "Failed to load review context");
+          throw new Error(getApiError(payload, "Failed to load review context"));
         } else {
            dataToUse = payload;
         }
@@ -177,8 +191,8 @@ export default function EvaluatorReviewPage() {
         credentials: "include",
         body: JSON.stringify({ rubricBreakdown }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to save review");
+      const payload = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to save review"));
       setSaveMessage("Review saved.");
     } catch (e: any) {
       setSaveMessage(e.message || "Failed to save review");

@@ -23,6 +23,22 @@ type QueueItem = {
   status: string;
 };
 
+type ErrorPayload = { error?: string };
+type ProjectsResponse = { projects?: EvaluatorProject[] } & ErrorPayload;
+type QueueResponse = { queue?: QueueItem[] } & ErrorPayload;
+
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    return (payload as { error: string }).error;
+  }
+  return fallback;
+}
+
 export default function EvaluatorSnapshot() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -36,10 +52,13 @@ export default function EvaluatorSnapshot() {
           fetch(`${WORKER_API_BASE_URL}/api/evaluator/projects`, { credentials: "include" }),
           fetch(`${WORKER_API_BASE_URL}/api/evaluator/review-queue`, { credentials: "include" }),
         ]);
-        const [projectsJson, queueJson] = await Promise.all([projectsRes.json(), queueRes.json()]);
+        const [projectsJson, queueJson] = (await Promise.all([
+          projectsRes.json(),
+          queueRes.json(),
+        ])) as [ProjectsResponse, QueueResponse];
 
-        if (!projectsRes.ok) throw new Error(projectsJson.error || "Failed to load projects");
-        if (!queueRes.ok) throw new Error(queueJson.error || "Failed to load queue");
+        if (!projectsRes.ok) throw new Error(getApiError(projectsJson, "Failed to load projects"));
+        if (!queueRes.ok) throw new Error(getApiError(queueJson, "Failed to load queue"));
 
         setProjects(projectsJson.projects || []);
         setQueue(queueJson.queue || []);

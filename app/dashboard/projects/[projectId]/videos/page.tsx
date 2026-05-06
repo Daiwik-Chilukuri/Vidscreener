@@ -17,6 +17,8 @@ type Video = {
   playbackUrl: string;
 };
 
+type VideosResponse = { videos?: Video[]; error?: string };
+
 export default function ProjectVideosPage() {
   const params = useParams<{ projectId: string }>();
   const projectId = Number(params.projectId);
@@ -31,7 +33,7 @@ export default function ProjectVideosPage() {
           method: "GET",
           credentials: "include",
         });
-        const payload = await res.json();
+        const payload = (await res.json()) as VideosResponse;
         if (!res.ok) throw new Error(payload.error || "Failed to load videos");
         setVideos(payload.videos || []);
       } catch (e: any) {

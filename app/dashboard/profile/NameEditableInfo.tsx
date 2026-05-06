@@ -29,7 +29,10 @@ export default function NameEditableInfo({ initialName }: { initialName: string 
         credentials: "include",
         body: JSON.stringify({ name: draftName }),
       });
-      const payload = await res.json();
+      const payload = (await res.json()) as {
+        error?: string;
+        user?: { name?: string | null };
+      };
       if (!res.ok) throw new Error(payload.error || "Failed to update name");
       const nextName = payload?.user?.name || draftName;
       setName(nextName);

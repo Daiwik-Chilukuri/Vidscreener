@@ -60,6 +60,23 @@ type ShareRecord = {
   submittedAt: string | null;
 };
 
+type ErrorPayload = { error?: string };
+type SharesResponse = { shares?: ShareRecord[] } & ErrorPayload;
+type FormResponse = { fields?: FormField[] } & ErrorPayload;
+type ShareSubmitResponse = { created?: number; alreadyShared?: string[] } & ErrorPayload;
+
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    return (payload as { error: string }).error;
+  }
+  return fallback;
+}
+
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
@@ -100,7 +117,7 @@ export default function ProjectFormPage() {
     try {
       setSharesLoading(true);
       const res = await fetch(`${WORKER_API_BASE_URL}/api/projects/${projectId}/shares`, { credentials: "include" });
-      const json = await res.json();
+      const json = (await res.json()) as SharesResponse;
       if (res.ok) setShares(json.shares || []);
     } catch {
       /* ignore */
@@ -116,8 +133,8 @@ export default function ProjectFormPage() {
           method: "GET",
           credentials: "include",
         });
-        const payload = await res.json();
-        if (!res.ok) throw new Error(payload.error || "Failed to load form");
+        const payload = (await res.json()) as FormResponse;
+        if (!res.ok) throw new Error(getApiError(payload, "Failed to load form"));
         setFields(ensureMandatoryVideoField(payload.fields || []));
       } catch (e: any) {
         setError(e.message || "Failed to load form");
@@ -167,8 +184,8 @@ export default function ProjectFormPage() {
         credentials: "include",
         body: JSON.stringify({ fields: payloadFields }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to save form");
+      const payload = (await res.json()) as FormResponse;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to save form"));
       setFields(payload.fields || payloadFields);
       setSuccess("Form saved.");
       setTimeout(() => setSuccess(""), 3000); // clear success after 3s
@@ -217,8 +234,8 @@ export default function ProjectFormPage() {
         credentials: "include",
         body: JSON.stringify({ emails, message: shareMessage || undefined }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to share");
+      const json = (await res.json()) as ShareSubmitResponse;
+      if (!res.ok) throw new Error(getApiError(json, "Failed to share"));
 
       const alreadyMsg = json.alreadyShared?.length ? ` (${json.alreadyShared.length} already shared)` : "";
       setShareSuccess(`Shared with ${json.created} new submitter${json.created !== 1 ? "s" : ""}${alreadyMsg}.`);
@@ -252,7 +269,7 @@ export default function ProjectFormPage() {
             Back to Project
           </Link>
         </div>
-        
+
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
             <h1 className="text-4xl font-bold tracking-tight text-[var(--foreground)]">Form Builder</h1>
@@ -260,7 +277,7 @@ export default function ProjectFormPage() {
               Design the submission structure for this project. Changes apply immediately to new submitter links.
             </p>
           </div>
-          
+
           <div className="flex items-center gap-3 shrink-0">
             <Link
               href={`/dashboard/projects/${projectId}/form/test`}
@@ -370,8 +387,8 @@ export default function ProjectFormPage() {
                             onClick={() => !isForcedVideo && toggleFieldAttachmentType(index, type)}
                             type="button"
                             className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors flex items-center gap-2 ${
-                               isChecked 
-                                 ? "bg-[var(--foreground)] border-[var(--foreground)] text-[var(--background)]" 
+                               isChecked
+                                 ? "bg-[var(--foreground)] border-[var(--foreground)] text-[var(--background)]"
                                  : "bg-[var(--surface-1)] border-[var(--border-strong)] text-[var(--muted)] hover:text-[var(--foreground)]"
                             } ${isForcedVideo ? "opacity-80 cursor-not-allowed" : "cursor-pointer"}`}
                           >
@@ -389,8 +406,8 @@ export default function ProjectFormPage() {
                   <label className="flex items-center gap-3 cursor-pointer group/toggle">
                     <span className="text-sm font-medium text-[var(--muted)] group-hover/toggle:text-[var(--foreground)] transition-colors">Required</span>
                     <div className="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in">
-                      <input 
-                        type="checkbox" 
+                      <input
+                        type="checkbox"
                         className="toggle-checkbox absolute block w-5 h-5 rounded-full bg-white border-4 border-[var(--surface-2)] appearance-none cursor-pointer transition-transform duration-200 z-10 checked:translate-x-5 checked:border-[var(--foreground)]"
                         style={{ borderTopWidth: '2px', borderBottomWidth: '2px', borderLeftWidth: '2px', borderRightWidth: '2px' }}
                         checked={!!field.required}
@@ -408,8 +425,8 @@ export default function ProjectFormPage() {
                     onClick={() => removeField(index)}
                     disabled={isMandatoryVideo}
                     className={`h-9 w-9 rounded-lg flex items-center justify-center transition-colors ${
-                      isMandatoryVideo 
-                         ? "text-[var(--border-strong)] cursor-not-allowed" 
+                      isMandatoryVideo
+                         ? "text-[var(--border-strong)] cursor-not-allowed"
                          : "text-[var(--muted)] hover:text-[var(--color-primary)] hover:bg-[var(--glow-primary)]"
                     }`}
                     title={isMandatoryVideo ? "Cannot remove base required field" : "Delete question"}
@@ -478,10 +495,10 @@ export default function ProjectFormPage() {
                       className="w-full text-base bg-transparent border-b-2 border-[var(--border-soft)] focus:border-[var(--foreground)] outline-none py-2 placeholder-[var(--muted)] transition-colors"
                     />
                   </div>
-                  
+
                   {shareError && <div className="text-sm font-medium text-rose-400 bg-rose-900/30 px-3 py-2 rounded-lg">{shareError}</div>}
                   {shareSuccess && <div className="text-sm font-medium text-emerald-400 bg-emerald-900/30 px-3 py-2 rounded-lg">{shareSuccess}</div>}
-                  
+
                   <div className="pt-2">
                     <button
                       type="submit"
@@ -511,7 +528,7 @@ export default function ProjectFormPage() {
                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                    </button>
                 </div>
-                
+
                 <div className="flex-1 overflow-y-auto max-h-[400px] scroll-subtle">
                    {sharesLoading ? (
                       <div className="p-6 text-center text-sm text-[var(--muted)] animate-pulse">Loading...</div>

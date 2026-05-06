@@ -21,6 +21,22 @@ type AdminPayload = {
   admins: AdminUser[];
 };
 
+type ErrorPayload = {
+  error?: string;
+};
+
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    return (payload as { error: string }).error;
+  }
+  return fallback;
+}
+
 export default function AdminOrgSection({ user }: { user: any }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -46,8 +62,8 @@ export default function AdminOrgSection({ user }: { user: any }) {
         method: "GET",
         credentials: "include",
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to load admins");
+      const payload = (await res.json()) as AdminPayload & ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to load admins"));
       setData(payload);
       setRenameName(payload.organization?.name || "");
       if (payload.admins?.length > 1) {
@@ -76,8 +92,8 @@ export default function AdminOrgSection({ user }: { user: any }) {
         credentials: "include",
         body: JSON.stringify({ name: renameName }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Rename failed");
+      const payload = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Rename failed"));
       setSuccess("Organization renamed.");
       await fetchAdmins();
     } catch (e: any) {
@@ -101,8 +117,8 @@ export default function AdminOrgSection({ user }: { user: any }) {
           phone: null,
         }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to add admin");
+      const payload = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to add admin"));
       setSuccess("Admin added.");
       setNewAdminEmail("");
       setNewAdminName("");
@@ -123,8 +139,8 @@ export default function AdminOrgSection({ user }: { user: any }) {
         credentials: "include",
         body: JSON.stringify({ adminUserId }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to remove admin");
+      const payload = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to remove admin"));
       setSuccess("Admin removed from organization.");
       await fetchAdmins();
     } catch (e: any) {
@@ -147,8 +163,8 @@ export default function AdminOrgSection({ user }: { user: any }) {
         credentials: "include",
         body: JSON.stringify({ newSuperadminUserId: transferUserId }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Transfer failed");
+      const payload = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Transfer failed"));
       setSuccess("Superadmin transferred.");
       await fetchAdmins();
     } catch (e: any) {
@@ -164,8 +180,8 @@ export default function AdminOrgSection({ user }: { user: any }) {
         method: "POST",
         credentials: "include",
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to exit organization");
+      const payload = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to exit organization"));
       setSuccess("Exited organization.");
       setTimeout(() => window.location.reload(), 700);
     } catch (e: any) {

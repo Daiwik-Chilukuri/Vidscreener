@@ -6,6 +6,8 @@ import { useState } from "react";
 import Footer from "../components/Footer";
 import { WORKER_API_BASE_URL } from "../lib/api";
 
+type ErrorPayload = { error?: string };
+
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -23,7 +25,7 @@ export default function ForgotPasswordPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as ErrorPayload;
       if (res.ok) {
         setSuccess(true);
       } else {

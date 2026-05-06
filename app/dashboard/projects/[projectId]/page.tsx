@@ -51,6 +51,22 @@ type OverviewPayload = {
   evaluators: Evaluator[];
 };
 
+type ErrorPayload = { error?: string };
+type EvaluatorsResponse = { evaluators?: Evaluator[] } & ErrorPayload;
+type UpdateProjectResponse = { project?: Partial<OverviewPayload["project"]> } & ErrorPayload;
+
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    return (payload as { error: string }).error;
+  }
+  return fallback;
+}
+
 export default function ProjectDetailPage() {
   const params = useParams<{ projectId: string }>();
   const projectId = Number(params.projectId);
@@ -98,8 +114,8 @@ export default function ProjectDetailPage() {
       method: "GET",
       credentials: "include",
     });
-    const payload = await res.json();
-    if (!res.ok) throw new Error(payload.error || "Failed to load project");
+    const payload = (await res.json()) as OverviewPayload & ErrorPayload;
+    if (!res.ok) throw new Error(getApiError(payload, "Failed to load project"));
     setOverview(payload);
   }
 
@@ -125,8 +141,8 @@ export default function ProjectDetailPage() {
       method: "GET",
       credentials: "include",
     });
-    const payload = await res.json();
-    if (!res.ok) throw new Error(payload.error || "Failed to load evaluators");
+    const payload = (await res.json()) as EvaluatorsResponse;
+    if (!res.ok) throw new Error(getApiError(payload, "Failed to load evaluators"));
     setAvailableEvaluators(payload.evaluators || []);
     if (payload.evaluators?.length) setEvaluatorId(payload.evaluators[0].id);
   }
@@ -161,8 +177,8 @@ export default function ProjectDetailPage() {
         credentials: "include",
         body: JSON.stringify(body),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to assign evaluator");
+      const payload = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to assign evaluator"));
       setAssignSuccess("Evaluator assigned.");
       await loadOverview();
       setTimeout(() => setShowAssign(false), 600);
@@ -181,8 +197,8 @@ export default function ProjectDetailPage() {
         credentials: "include",
         body: JSON.stringify({ evaluatorId: evaluatorIdToRemove }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to remove evaluator");
+      const payload = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to remove evaluator"));
       setEvaluatorActionSuccess("Evaluator removed from project.");
       await loadOverview();
     } catch (e: any) {
@@ -209,8 +225,8 @@ export default function ProjectDetailPage() {
         credentials: "include",
         body: JSON.stringify({ name: editName, description: editDescription, status: editStatus }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to update project");
+      const data = (await res.json()) as UpdateProjectResponse;
+      if (!res.ok) throw new Error(getApiError(data, "Failed to update project"));
       setOverview((prev) => prev ? { ...prev, project: { ...prev.project, ...data.project } } : prev);
       setEditingProject(false);
     } catch (e: any) {
@@ -230,8 +246,8 @@ export default function ProjectDetailPage() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to delete project");
+      const data = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(data, "Failed to delete project"));
       window.location.href = "/dashboard/projects";
     } catch (e: any) {
       setDeleteError(e.message || "Failed to delete project");

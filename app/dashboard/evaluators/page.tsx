@@ -20,6 +20,21 @@ type Group = {
   evaluators: Evaluator[];
 };
 
+type ErrorPayload = { error?: string };
+type EvaluatorsResponse = { groups?: Group[] } & ErrorPayload;
+
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    return (payload as { error: string }).error;
+  }
+  return fallback;
+}
+
 export default function EvaluatorsPage() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,8 +47,8 @@ export default function EvaluatorsPage() {
         method: "GET",
         credentials: "include",
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to load evaluators");
+      const payload = (await res.json()) as EvaluatorsResponse;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to load evaluators"));
       setGroups(payload.groups || []);
     } catch (e: any) {
       setError(e.message || "Failed to load evaluators");
@@ -56,8 +71,8 @@ export default function EvaluatorsPage() {
         credentials: "include",
         body: JSON.stringify({ evaluatorId }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to remove evaluator");
+      const payload = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to remove evaluator"));
       setSuccess("Evaluator removed from project. Their assigned videos are now unassigned.");
       await load();
     } catch (e: any) {

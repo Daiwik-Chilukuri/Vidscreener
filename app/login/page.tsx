@@ -7,6 +7,8 @@ import { useState } from "react";
 import Footer from "../components/Footer";
 import { WORKER_API_BASE_URL } from "../lib/api";
 
+type ErrorPayload = { error?: string };
+
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,7 +28,7 @@ export default function LoginPage() {
       if (res.ok) {
         router.push("/dashboard");
       } else {
-        const data = await res.json();
+        const data = (await res.json()) as ErrorPayload;
         setError(data.error || "User not found or invalid credentials.");
       }
     } catch {

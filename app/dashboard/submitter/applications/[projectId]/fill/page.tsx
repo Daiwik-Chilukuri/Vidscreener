@@ -21,6 +21,9 @@ type FormData = {
   existingSubmission: ExistingSubmission | null;
 };
 
+type ErrorPayload = { error?: string };
+type SubmitResponse = { submissionId?: number } & ErrorPayload;
+
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
@@ -44,7 +47,8 @@ export default function FillApplicationPage() {
     if (!projectId) return;
     fetch(`${API}/api/submitter/projects/${projectId}/form`, { credentials: "include" })
       .then((r) => r.json())
-      .then((json) => {
+      .then((raw) => {
+        const json = raw as FormData & ErrorPayload;
         if (json.error) throw new Error(json.error);
         setData(json);
       })
@@ -82,7 +86,7 @@ export default function FillApplicationPage() {
         credentials: "include",
         body: formData,
       });
-      const json = await res.json();
+      const json = (await res.json()) as SubmitResponse;
       if (!res.ok) throw new Error(json.error || "Submission failed");
       setSubmitSuccess(true);
       setTimeout(() => router.push("/dashboard/submitter/applications"), 2000);

@@ -16,6 +16,8 @@ type QueueItem = {
   status: string;
 };
 
+type QueueResponse = { queue?: QueueItem[]; error?: string };
+
 // Mock flags for visual design demonstration
 const MOCK_FLAGS: Record<number, string[]> = {
   1: ["No clear audio", "Multilingual"],
@@ -35,7 +37,7 @@ export default function ReviewQueuePage() {
           method: "GET",
           credentials: "include",
         });
-        const payload = await res.json();
+        const payload = (await res.json()) as QueueResponse;
         if (!res.ok) throw new Error(payload.error || "Failed to load queue");
         setQueue(payload.queue || []);
       } catch (e: any) {
@@ -76,7 +78,7 @@ export default function ReviewQueuePage() {
       {loading ? (
         <div className="py-20 text-center text-sm font-medium text-[var(--muted)] animate-pulse">Loading queue...</div>
       ) : null}
-      
+
       {error ? (
         <div className="bg-rose-900/30 border border-rose-800 text-rose-400 px-4 py-3 rounded-xl text-sm font-medium">{error}</div>
       ) : null}
@@ -129,7 +131,7 @@ export default function ReviewQueuePage() {
                            )}
                            <div className="font-semibold text-[15px] truncate text-[var(--foreground)]">{item.title}</div>
                         </div>
-                        
+
                         {/* Static AI Flags Preview Pipeline */}
                         {flags.length > 0 && (
                           <div className="flex flex-wrap gap-2 ml-[20px] sm:ml-0">

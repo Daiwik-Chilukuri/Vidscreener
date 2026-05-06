@@ -24,7 +24,7 @@ export default function CreateOrganizationForm() {
         body: JSON.stringify({ name }),
         credentials: "include",
       });
-      const data = await res.json();
+      const data = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(data.error || "Failed to create organization");
       setSuccess("Organization created. Reloading...");
       setTimeout(() => window.location.reload(), 1000);

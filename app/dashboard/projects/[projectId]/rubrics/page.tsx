@@ -15,6 +15,21 @@ type RubricInput = {
   weight: number;
 };
 
+type ErrorPayload = { error?: string };
+type RubricResponse = { rubrics?: RubricInput[] } & ErrorPayload;
+
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof (payload as { error?: unknown }).error === "string"
+  ) {
+    return (payload as { error: string }).error;
+  }
+  return fallback;
+}
+
 export default function ProjectRubricsPage() {
   const params = useParams<{ projectId: string }>();
   const projectId = Number(params.projectId);
@@ -41,8 +56,8 @@ export default function ProjectRubricsPage() {
           method: "GET",
           credentials: "include",
         });
-        const payload = await res.json();
-        if (!res.ok) throw new Error(payload.error || "Failed to load rubrics");
+        const payload = (await res.json()) as RubricResponse;
+        if (!res.ok) throw new Error(getApiError(payload, "Failed to load rubrics"));
         setRubrics(
           (payload.rubrics || []).map((r: any) => ({
             title: r.title || "",
@@ -98,8 +113,8 @@ export default function ProjectRubricsPage() {
         credentials: "include",
         body: JSON.stringify({ rubrics }),
       });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || "Failed to save rubrics");
+      const payload = (await res.json()) as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to save rubrics"));
       setSuccess("Rubrics saved.");
     } catch (e: any) {
       setError(e.message || "Failed to save rubrics");
