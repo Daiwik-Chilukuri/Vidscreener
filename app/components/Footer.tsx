@@ -7,15 +7,6 @@ export default function Footer() {
       <div className="mx-auto max-w-6xl px-6 py-8 flex flex-col md:flex-row items-center justify-between gap-4">
         <BrandLogo href="/" compact iconSize="sm" />
         <nav className="flex items-center gap-6 text-sm text-[var(--color-text-muted)]">
-          <Link href="/pitch/aman" className="hover:text-[var(--color-text)] transition-colors">
-            About
-          </Link>
-          <Link href="/pitch/pricing" className="hover:text-[var(--color-text)] transition-colors">
-            Pricing
-          </Link>
-          <Link href="/pitch/evaluators" className="hover:text-[var(--color-text)] transition-colors">
-            For Evaluators
-          </Link>
           <Link href="/login" className="hover:text-[var(--color-text)] transition-colors">
             Sign In
           </Link>
