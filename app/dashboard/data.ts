@@ -1,8 +1,6 @@
 import { cookies } from "next/headers";
 
-const WORKER_API_BASE_URL =
-  process.env.NEXT_PUBLIC_WORKER_API_BASE_URL ||
-  "https://vidscreener.niksh-hiremath.workers.dev";
+const API_ORIGIN = process.env.NEXT_PUBLIC_WORKER_API_BASE_URL || "http://localhost:8787";
 
 export type DashboardUser = {
   id: number;
@@ -30,7 +28,7 @@ export async function getDashboardContext() {
   const headers: Record<string, string> = {};
   if (token) headers.Cookie = `token=${token}`;
 
-  const res = await fetch(`${WORKER_API_BASE_URL}/api/user/profile`, {
+  const res = await fetch(`${API_ORIGIN}/api/user/profile`, {
     method: "GET",
     headers,
     cache: "no-store",
