@@ -164,6 +164,7 @@ export interface Stage2Input {
     title: string;
     description: string;
     weight: number;
+    scoreRange?: { min: number; max: number };
   }[];
 }
 

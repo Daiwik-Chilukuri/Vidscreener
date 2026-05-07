@@ -72,7 +72,14 @@ export async function chatCompletion(
     throw new Error(`Gemini API error: ${response.status} ${response.statusText} - ${errorText}`);
   }
 
-  const data = await response.json();
+  const data = await response.json() as {
+    candidates?: Array<{
+      content?: {
+        parts?: Array<{ text?: string }>;
+      };
+    }>;
+    text?: string;
+  };
 
   // Extract text from Gemini response
   if (data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
@@ -107,7 +114,7 @@ export async function chatCompletionWithVideo(
     throw new Error("GEMINI_API_KEY is not configured");
   }
 
-  const modelName = options?.model || getModelName(env);
+  const modelName = getModelName(env);
   const temperature = options?.temperature ?? 0.3;
   const maxTokens = options?.maxTokens ?? 8192;
   const thinkingLevel = options?.thinkingLevel ?? "high";
@@ -144,7 +151,14 @@ export async function chatCompletionWithVideo(
     throw new Error(`Gemini API error: ${response.status} ${response.statusText} - ${errorText}`);
   }
 
-  const data = await response.json();
+  const data = await response.json() as {
+    candidates?: Array<{
+      content?: {
+        parts?: Array<{ text?: string }>;
+      };
+    }>;
+    text?: string;
+  };
 
   if (data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
     return data.candidates[0].content.parts[0].text;

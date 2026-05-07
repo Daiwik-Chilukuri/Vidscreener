@@ -350,3 +350,13 @@ export default {
 
 export { handlePipelineQueueMessage } from "./pipeline/handler";
 export { processSubmissionPipeline } from "./pipeline/handler";
+
+export interface Env {
+  DB: D1Database;
+  BUCKET: R2Bucket;
+  JWT_SECRET: string;
+  APP_URL?: string;
+  GEMINI_API_KEY: string;
+  AI_MODEL_NAME?: string;
+  PIPELINE_QUEUE: Queue;
+}

@@ -153,7 +153,6 @@ export function buildStage1UserPrompt(input: {
   videoMetadata?: { duration?: number; fileSize?: number; mimeType?: string };
 }): string {
   const docList = input.attachments
-    .filter((a) => a.attachmentType !== "video")
     .map(
       (a) =>
         `- ${a.fileName} (${a.mimeType}) attachmentId=${a.id}\n  Content: ${a.textContent || "[binary content - could not read]"}`
