@@ -3125,6 +3125,9 @@ export async function handleSubmitterSubmitForm(req: Request, env: Env, db: any,
 
     await db.update(schema.projectFormShares).set({ submitterUserId: user.id }).where(and(eq(schema.projectFormShares.projectId, projectId), eq(schema.projectFormShares.submitterEmail, user.email)));
 
+    // Note: AI pipeline is triggered manually by evaluator from dashboard
+    // See handlePipelineRetry and handlePipelineProcess routes
+
     return json({ success: true, submissionId: submission.id, attachmentsStored: attachmentCount }, 201, corsHeaders);
   } catch (e) {
     let message = "Internal server error";

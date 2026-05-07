@@ -78,15 +78,34 @@ export async function POST(
   const cookieStore = await cookies();
   const token = cookieStore.get("token")?.value;
 
-  const body = await request.text();
+  const contentType = request.headers.get("Content-Type") || "";
   const url = `${WORKER_API_BASE_URL}/api/${path.join("/")}`;
 
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
+  const headers: Record<string, string> = {};
   if (token) {
     headers["Cookie"] = `token=${token}`;
   }
+
+  // For FormData submissions (multipart/form-data), forward the request as-is
+  if (contentType.includes("multipart/form-data") || contentType.includes("application/x-www-form-urlencoded")) {
+    headers["Content-Type"] = contentType;
+    const body = await request.arrayBuffer();
+    try {
+      const workerResponse = await fetch(url, {
+        method: "POST",
+        headers,
+        body,
+      });
+      const setCookie = workerResponse.headers.get("Set-Cookie");
+      return await buildResponse(workerResponse, setCookie);
+    } catch {
+      return NextResponse.json({ error: "Proxy error" }, { status: 502 });
+    }
+  }
+
+  // For JSON requests, proceed as before
+  headers["Content-Type"] = "application/json";
+  const body = await request.text();
 
   try {
     const res = await fetch(url, { method: "POST", headers, body });

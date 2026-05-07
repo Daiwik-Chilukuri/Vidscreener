@@ -107,10 +107,28 @@ export const projectFormSubmissionAttachments = sqliteTable("project_form_submis
   fileSize: integer("file_size").notNull(),
   mimeType: text("mime_type").notNull(),
   attachmentType: text("attachment_type").notNull(),
+  pipelineStatus: text("pipeline_status").notNull().default("pending"),
   assignedEvaluatorId: integer("assigned_evaluator_id").references(() => evaluators.id),
   reviewStatus: text("review_status").notNull().default("unassigned"),
   reviewedAt: text("reviewed_at"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const projectVideoReviewStages = sqliteTable("project_video_review_stages", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  videoAttachmentId: integer("video_attachment_id").notNull().references(() => projectFormSubmissionAttachments.id),
+  stage1Status: text("stage1_status").notNull().default("pending"),
+  stage1Output: text("stage1_output"),
+  stage1Error: text("stage1_error"),
+  stage1Retries: integer("stage1_retries").notNull().default(0),
+  stage2Status: text("stage2_status").notNull().default("pending"),
+  stage2Output: text("stage2_output"),
+  stage2Error: text("stage2_error"),
+  stage2Retries: integer("stage2_retries").notNull().default(0),
+  stage1CompletedAt: text("stage1_completed_at"),
+  stage2CompletedAt: text("stage2_completed_at"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
 export const projectFormShares = sqliteTable("project_form_shares", {

@@ -10,6 +10,9 @@ declare namespace Cloudflare {
 		DB: D1Database;
 		JWT_SECRET: string;
 		APP_URL?: string;
+		GEMINI_API_KEY: string;
+		AI_MODEL_NAME?: string;
+		PIPELINE_QUEUE: Queue;
 	}
 }
 interface Env extends Cloudflare.Env {}

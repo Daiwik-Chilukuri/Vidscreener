@@ -54,6 +54,14 @@ import {
   handleSubmitterSubmitForm,
   handleSubmitterExplore,
 } from "./routes";
+import {
+  handlePipelineProcess,
+  handlePipelineStatus,
+  handlePipelineRetry,
+  handlePipelineTimeline,
+} from "./pipeline/routes";
+import { handlePipelineQueueMessage } from "./pipeline/handler";
+import type { PipelineMessage } from "./ai/types";
 
 export default {
   async fetch(req: Request, env: Env) {
@@ -314,7 +322,31 @@ export default {
       return handleGetFormShares(req, env, db, Number(getFormSharesMatch[1]));
     }
 
+    // Pipeline routes
+    const pipelineProcessMatch = url.pathname.match(/^\/api\/pipeline\/submissions\/(\d+)\/process$/);
+    if (pipelineProcessMatch && req.method === "POST") {
+      return handlePipelineProcess(req, env, db, Number(pipelineProcessMatch[1]));
+    }
+
+    const pipelineStatusMatch = url.pathname.match(/^\/api\/pipeline\/videos\/(\d+)\/status$/);
+    if (pipelineStatusMatch && req.method === "GET") {
+      return handlePipelineStatus(req, env, db, Number(pipelineStatusMatch[1]));
+    }
+
+    const pipelineRetryMatch = url.pathname.match(/^\/api\/pipeline\/videos\/(\d+)\/retry$/);
+    if (pipelineRetryMatch && req.method === "POST") {
+      return handlePipelineRetry(req, env, db, Number(pipelineRetryMatch[1]));
+    }
+
+    const pipelineTimelineMatch = url.pathname.match(/^\/api\/pipeline\/videos\/(\d+)\/timeline$/);
+    if (pipelineTimelineMatch && req.method === "GET") {
+      return handlePipelineTimeline(req, env, db, Number(pipelineTimelineMatch[1]));
+    }
+
     // Default: Not found
     return new Response("Not found", { status: 404 });
   }
 };
+
+export { handlePipelineQueueMessage } from "./pipeline/handler";
+export { processSubmissionPipeline } from "./pipeline/handler";
