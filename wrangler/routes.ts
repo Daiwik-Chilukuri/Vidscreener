@@ -4,6 +4,8 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { SignJWT } from "jose";
 import { getUserWithRole } from "./utils/user";
+import { createR2PresignedPutUrl } from "./utils/presign";
+import type { Env } from "./index";
 
 const ALLOWED_ATTACHMENT_TYPES = ["images", "pdf", "video", "zip"] as const;
 type AttachmentType = (typeof ALLOWED_ATTACHMENT_TYPES)[number];
@@ -3136,6 +3138,46 @@ export async function handleSubmitterSubmitForm(req: Request, env: Env, db: any,
   }
 }
 
+// POST /api/submitter/projects/:projectId/create-submission
+// Creates a submitter submission record without processing file uploads
+export async function handleSubmitterCreateSubmission(req: Request, env: Env, db: any, projectId: number) {
+  const corsHeaders = getCorsHeaders(req, env);
+  try {
+    const user = await getUserWithRole(req, env, db);
+    if (!user) return json({ error: "Unauthorized" }, 403, corsHeaders);
+
+    const shares = await db.select().from(schema.projectFormShares).where(and(eq(schema.projectFormShares.projectId, projectId), eq(schema.projectFormShares.submitterEmail, user.email)));
+    const sharesByUserId = user.id ? await db.select().from(schema.projectFormShares).where(and(eq(schema.projectFormShares.projectId, projectId), eq(schema.projectFormShares.submitterUserId, user.id))) : [];
+    const hasShare = shares.length > 0 || sharesByUserId.length > 0;
+    if (!hasShare) {
+      const projectRows = await db.select().from(schema.projects).where(and(eq(schema.projects.id, projectId), eq(schema.projects.status, "active")));
+      if (projectRows.length === 0) return json({ error: "Not authorized to submit" }, 403, corsHeaders);
+    }
+
+    const existing = await db.select().from(schema.projectFormSubmissions).where(and(eq(schema.projectFormSubmissions.projectId, projectId), eq(schema.projectFormSubmissions.submitterUserId, user.id)));
+    if (existing.length > 0) return json({ error: "You have already submitted for this project." }, 409, corsHeaders);
+
+    const body = await req.json() as { fields: Record<string, unknown> };
+    const fieldsPayload = body.fields || {};
+
+    const [submission] = await db
+      .insert(schema.projectFormSubmissions)
+      .values({
+        projectId,
+        submitterUserId: user.id,
+        fieldsJson: JSON.stringify(fieldsPayload),
+      })
+      .returning();
+
+    return json({ submissionId: submission.id }, 201, corsHeaders);
+  } catch (e) {
+    let message = "Internal server error";
+    if (e instanceof Error) message = e.message;
+    console.error(`/api/submitter/projects/${projectId}/create-submission error:`, e);
+    return json({ error: message }, 500, corsHeaders);
+  }
+}
+
 export async function handleSubmitterExplore(req: Request, env: Env, db: any) {
   const corsHeaders = getCorsHeaders(req, env);
   try {
@@ -3182,6 +3224,162 @@ export async function handleSubmitterExplore(req: Request, env: Env, db: any) {
   } catch (e) {
     let message = "Internal server error";
     if (e instanceof Error) message = e.message;
+    return json({ error: message }, 500, corsHeaders);
+  }
+}
+
+// POST /api/projects/:projectId/form/create-submission
+// Creates a submission record without processing file uploads (used for presigned URL flow)
+export async function handleCreateSubmission(
+  req: Request,
+  env: Env,
+  db: any,
+  projectId: number
+) {
+  const corsHeaders = getCorsHeaders(req, env);
+  try {
+    const user = await getUserWithRole(req, env, db);
+    if (!user || !user.organizationId) {
+      return json({ error: "Unauthorized" }, 403, corsHeaders);
+    }
+
+    const project = await getProjectForAdmin(db, user, projectId);
+    if (!project) return json({ error: "Project not found" }, 404, corsHeaders);
+
+    const body = await req.json() as { fields: Record<string, unknown> };
+    const fieldsPayload = body.fields || {};
+
+    const [submission] = await db
+      .insert(schema.projectFormSubmissions)
+      .values({
+        projectId,
+        submitterUserId: user.id,
+        fieldsJson: JSON.stringify(fieldsPayload),
+      })
+      .returning();
+
+    return json({ submissionId: submission.id }, 201, corsHeaders);
+  } catch (e) {
+    let message = "Internal server error";
+    if (e instanceof Error) message = e.message;
+    console.error(`/api/projects/${projectId}/form/create-submission error:`, e);
+    return json({ error: message }, 500, corsHeaders);
+  }
+}
+
+// POST /api/upload/presigned - Get presigned URLs for direct R2 upload
+export async function handleGetPresignedUploadUrls(
+  req: Request,
+  env: Env,
+  db: any
+) {
+  const corsHeaders = getCorsHeaders(req, env);
+  try {
+    const user = await getUserWithRole(req, env, db);
+    if (!user || !user.organizationId) {
+      return json({ error: "Unauthorized" }, 403, corsHeaders);
+    }
+
+    const body = await req.json() as {
+      projectId: number;
+      submissionId: number;
+      files: Array<{ formFieldKey: string; fileName: string; mimeType: string; fileSize: number; detectedType: string }>;
+    };
+
+    if (!body.projectId || !body.submissionId || !body.files?.length) {
+      return json({ error: "Missing projectId, submissionId, or files" }, 400, corsHeaders);
+    }
+
+    const project = await getProjectForAdmin(db, user, body.projectId);
+    if (!project) return json({ error: "Project not found" }, 404, corsHeaders);
+
+    const uploads = await Promise.all(
+      body.files.map(async (file) => {
+        const r2Key = `project-form-submissions/${body.projectId}/${body.submissionId}/${crypto.randomUUID()}-${file.fileName}`;
+        const presigned = await createR2PresignedPutUrl(
+          {
+            R2_ACCOUNT_ID: env.R2_ACCOUNT_ID,
+            R2_ACCESS_KEY_ID: env.R2_ACCESS_KEY_ID,
+            R2_SECRET_ACCESS_KEY: env.R2_SECRET_ACCESS_KEY,
+            R2_BUCKET_NAME: env.R2_BUCKET_NAME || "vidscreener",
+          },
+          r2Key,
+          file.mimeType,
+          3600
+        );
+        return {
+          formFieldKey: file.formFieldKey,
+          fileName: file.fileName,
+          mimeType: file.mimeType,
+          fileSize: file.fileSize,
+          detectedType: file.detectedType,
+          r2Key,
+          uploadUrl: presigned.uploadUrl,
+          expiresAt: presigned.expiresAt,
+        };
+      })
+    );
+
+    return json({ uploads }, 200, corsHeaders);
+  } catch (e) {
+    let message = "Internal server error";
+    if (e instanceof Error) message = e.message;
+    console.error("/api/upload/presigned error:", e);
+    return json({ error: message }, 500, corsHeaders);
+  }
+}
+
+// POST /api/upload/confirm - Confirm files uploaded to R2, create attachment records
+export async function handleConfirmUpload(
+  req: Request,
+  env: Env,
+  db: any
+) {
+  const corsHeaders = getCorsHeaders(req, env);
+  try {
+    const user = await getUserWithRole(req, env, db);
+    if (!user || !user.organizationId) {
+      return json({ error: "Unauthorized" }, 403, corsHeaders);
+    }
+
+    const body = await req.json() as {
+      projectId: number;
+      submissionId: number;
+      uploads: Array<{
+        r2Key: string;
+        formFieldKey: string;
+        fileName: string;
+        fileSize: number;
+        mimeType: string;
+        detectedType: string;
+      }>;
+    };
+
+    if (!body.projectId || !body.submissionId || !body.uploads?.length) {
+      return json({ error: "Missing required fields" }, 400, corsHeaders);
+    }
+
+    let attachmentCount = 0;
+    for (const upload of body.uploads) {
+      await db.insert(schema.projectFormSubmissionAttachments).values({
+        submissionId: body.submissionId,
+        formFieldKey: upload.formFieldKey,
+        r2Key: upload.r2Key,
+        fileName: upload.fileName,
+        fileSize: upload.fileSize,
+        mimeType: upload.mimeType,
+        attachmentType: upload.detectedType as AttachmentType,
+        assignedEvaluatorId: null,
+        reviewStatus: "unassigned",
+      });
+      attachmentCount += 1;
+    }
+
+    return json({ success: true, attachmentsStored: attachmentCount }, 200, corsHeaders);
+  } catch (e) {
+    let message = "Internal server error";
+    if (e instanceof Error) message = e.message;
+    console.error("/api/upload/confirm error:", e);
     return json({ error: message }, 500, corsHeaders);
   }
 }

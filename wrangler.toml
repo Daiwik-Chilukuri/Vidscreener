@@ -16,3 +16,6 @@ bucket_name = "vidscreener"
 [[queues.producers]]
 binding = "PIPELINE_QUEUE"
 queue = "vidscreener-pipeline"
+
+[vars]
+R2_BUCKET_NAME = "vidscreener"

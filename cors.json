@@ -1,0 +1,21 @@
+{
+    "rules": [
+        {
+            "allowed": {
+                "origins": [
+                    "https://vidscreener.vercel.app",
+                    "http://localhost:3000"
+                ],
+                "methods": [
+                    "PUT",
+                    "HEAD"
+                ],
+                "headers": [
+                    "Content-Type",
+                    "Content-Length"
+                ]
+            },
+            "maxAgeSeconds": 3600
+        }
+    ]
+}

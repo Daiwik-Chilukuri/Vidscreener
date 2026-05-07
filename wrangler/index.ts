@@ -53,6 +53,10 @@ import {
   handleSubmitterGetForm,
   handleSubmitterSubmitForm,
   handleSubmitterExplore,
+  handleGetPresignedUploadUrls,
+  handleConfirmUpload,
+  handleCreateSubmission,
+  handleSubmitterCreateSubmission,
 } from "./routes";
 import {
   handlePipelineProcess,
@@ -251,6 +255,11 @@ export default {
       return handleProjectFormTestSubmit(req, env, db, Number(projectFormTestSubmitMatch[1]));
     }
 
+    const createSubmissionMatch = url.pathname.match(/^\/api\/projects\/(\d+)\/form\/create-submission$/);
+    if (createSubmissionMatch && req.method === "POST") {
+      return handleCreateSubmission(req, env, db, Number(createSubmissionMatch[1]));
+    }
+
     const projectVideosMatch = url.pathname.match(/^\/api\/projects\/(\d+)\/videos$/);
     if (projectVideosMatch && req.method === "GET") {
       return handleProjectVideos(req, env, db, Number(projectVideosMatch[1]));
@@ -312,6 +321,11 @@ export default {
       return handleSubmitterSubmitForm(req, env, db, Number(submitterSubmitMatch[1]));
     }
 
+    const submitterCreateSubmissionMatch = url.pathname.match(/^\/api\/submitter\/projects\/(\d+)\/create-submission$/);
+    if (submitterCreateSubmissionMatch && req.method === "POST") {
+      return handleSubmitterCreateSubmission(req, env, db, Number(submitterCreateSubmissionMatch[1]));
+    }
+
     const shareFormMatch = url.pathname.match(/^\/api\/projects\/(\d+)\/share$/);
     if (shareFormMatch && req.method === "POST") {
       return handleShareFormWithSubmitters(req, env, db, Number(shareFormMatch[1]));
@@ -320,6 +334,18 @@ export default {
     const getFormSharesMatch = url.pathname.match(/^\/api\/projects\/(\d+)\/shares$/);
     if (getFormSharesMatch && req.method === "GET") {
       return handleGetFormShares(req, env, db, Number(getFormSharesMatch[1]));
+    }
+
+    // Presigned upload URLs
+    const presignedUrlsMatch = url.pathname.match(/^\/api\/upload\/presigned$/);
+    if (presignedUrlsMatch && req.method === "POST") {
+      return handleGetPresignedUploadUrls(req, env, db);
+    }
+
+    // Confirm upload completed
+    const confirmUploadMatch = url.pathname.match(/^\/api\/upload\/confirm$/);
+    if (confirmUploadMatch && req.method === "POST") {
+      return handleConfirmUpload(req, env, db);
     }
 
     // Pipeline routes
@@ -359,4 +385,8 @@ export interface Env {
   GEMINI_API_KEY: string;
   AI_MODEL_NAME?: string;
   PIPELINE_QUEUE: Queue;
+  R2_ACCOUNT_ID: string;
+  R2_ACCESS_KEY_ID: string;
+  R2_SECRET_ACCESS_KEY: string;
+  R2_BUCKET_NAME: string;
 }

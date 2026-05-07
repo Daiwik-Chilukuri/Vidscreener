@@ -24,6 +24,29 @@ type FormData = {
 type ErrorPayload = { error?: string };
 type SubmitResponse = { submissionId?: number } & ErrorPayload;
 
+type FileInfo = {
+  formFieldKey: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  detectedType: string;
+};
+
+type PresignedUpload = {
+  formFieldKey: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  detectedType: string;
+  r2Key: string;
+  uploadUrl: string;
+  expiresAt: string;
+};
+
+type CreateSubmissionResponse = { submissionId: number; error?: string };
+type PresignedResponse = { uploads: PresignedUpload[]; error?: string };
+type ConfirmResponse = { success: boolean; attachmentsStored: number; error?: string };
+
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
@@ -63,31 +86,123 @@ export default function FillApplicationPage() {
     setSubmitError("");
 
     try {
-      const formData = new FormData();
+      // Build field payload (non-attachment fields)
       const fieldsPayload: Record<string, string> = {};
       data.fields.forEach((field, idx) => {
         if (field.type !== "attachment") {
           fieldsPayload[`field_${idx}`] = fieldValues[`field_${idx}`] || "";
         }
       });
-      formData.append("fields", JSON.stringify(fieldsPayload));
 
+      // Build file list for presigned URLs
+      const fileList: FileInfo[] = [];
       data.fields.forEach((field, idx) => {
         if (field.type === "attachment") {
           const files = fileValues[`attachment_${idx}`] || [];
           for (const file of files) {
-            formData.append(`attachment_${idx}`, file);
+            if (!file.name || file.size === 0) continue;
+            const detectedType = getAttachmentType(file);
+            if (!detectedType) continue;
+            fileList.push({
+              formFieldKey: `attachment_${idx}`,
+              fileName: file.name,
+              mimeType: file.type || "application/octet-stream",
+              fileSize: file.size,
+              detectedType,
+            });
           }
         }
       });
 
-      const res = await fetch(`${API}/api/submitter/projects/${projectId}/submit`, {
+      // Step 1: Create submission record
+      const createRes = await fetch(`${API}/api/submitter/projects/${projectId}/create-submission`, {
         method: "POST",
         credentials: "include",
-        body: formData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: fieldsPayload }),
       });
-      const json = (await res.json()) as SubmitResponse;
-      if (!res.ok) throw new Error(json.error || "Submission failed");
+
+      if (!createRes.ok) {
+        const errPayload = await createRes.json() as ErrorPayload;
+        throw new Error(errPayload.error || "Failed to create submission");
+      }
+
+      const { submissionId } = await createRes.json() as CreateSubmissionResponse;
+
+      // Step 2: Get presigned URLs (if files to upload)
+      let uploads: PresignedUpload[] = [];
+      if (fileList.length > 0) {
+        const presignedRes = await fetch(`${API}/api/upload/presigned`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectId, submissionId, files: fileList }),
+        });
+
+        if (!presignedRes.ok) {
+          const errPayload = await presignedRes.json() as ErrorPayload;
+          throw new Error(errPayload.error || "Failed to get upload URLs");
+        }
+
+        const presignedData = await presignedRes.json() as PresignedResponse;
+        uploads = presignedData.uploads;
+
+        // Step 3: Upload files directly to R2
+        const uploadPromises = uploads.map(async (upload) => {
+          const files = fileValues[upload.formFieldKey] || [];
+          const file = files.find((f) => f.name === upload.fileName);
+          if (!file) throw new Error(`File not found: ${upload.fileName}`);
+
+          const res = await fetch(upload.uploadUrl, {
+            method: "PUT",
+            body: file,
+            headers: {
+              "Content-Type": upload.mimeType,
+            },
+          });
+
+          if (!res.ok) {
+            throw new Error(`Failed to upload ${upload.fileName}: ${res.statusText}`);
+          }
+
+          return upload;
+        });
+
+        await Promise.all(uploadPromises);
+
+        // Step 4: Confirm uploads to create attachment records
+        const confirmRes = await fetch(`${API}/api/upload/confirm`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            projectId,
+            submissionId,
+            uploads: uploads.map(({ r2Key, formFieldKey, fileName, fileSize, mimeType, detectedType }) => ({
+              r2Key,
+              formFieldKey,
+              fileName,
+              fileSize,
+              mimeType,
+              detectedType,
+            })),
+          }),
+        });
+
+        if (!confirmRes.ok) {
+          const errPayload = await confirmRes.json() as ErrorPayload;
+          throw new Error(errPayload.error || "Failed to confirm uploads");
+        }
+      }
+
+      // Update share record with user ID
+      await fetch(`${API}/api/submitter/projects/${projectId}/submit`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ updateShareOnly: true, submissionId }),
+      });
+
       setSubmitSuccess(true);
       setTimeout(() => router.push("/dashboard/submitter/applications"), 2000);
     } catch (e: any) {
@@ -257,7 +372,7 @@ export default function FillApplicationPage() {
                 <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <circle cx="12" cy="12" r="10" strokeDasharray="32" strokeDashoffset="12" />
                 </svg>
-                Submitting…
+                Uploading…
               </span>
             ) : "Submit Application"}
           </button>
@@ -275,6 +390,16 @@ function getAcceptString(types: string[]): string {
     zip: ".zip,application/zip",
   };
   return types.map((t) => map[t] || "*").join(",");
+}
+
+function getAttachmentType(file: File): string | null {
+  const type = (file.type || "").toLowerCase();
+  const name = (file.name || "").toLowerCase();
+  if (type.startsWith("image/")) return "images";
+  if (type.startsWith("video/")) return "video";
+  if (type === "application/pdf" || name.endsWith(".pdf")) return "pdf";
+  if (type === "application/zip" || type === "application/x-zip-compressed" || name.endsWith(".zip")) return "zip";
+  return null;
 }
 
 function LoadingSkeleton() {

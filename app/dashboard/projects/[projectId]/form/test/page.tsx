@@ -14,7 +14,6 @@ type FormField = {
 
 type ErrorPayload = { error?: string };
 type FormResponse = { fields?: FormField[] } & ErrorPayload;
-type SubmitResponse = { submissionId?: number; attachmentsStored?: number } & ErrorPayload;
 
 function getApiError(payload: unknown, fallback: string) {
   if (
@@ -35,6 +34,29 @@ const ACCEPT_MAP: Record<string, string> = {
   zip: ".zip,application/zip,application/x-zip-compressed",
 };
 
+type FileInfo = {
+  formFieldKey: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  detectedType: string;
+};
+
+type CreateSubmissionResponse = { submissionId: number; error?: string };
+type PresignedResponse = { uploads: PresignedUpload[]; error?: string };
+type ConfirmResponse = { success: boolean; attachmentsStored: number; error?: string };
+
+type PresignedUpload = {
+  formFieldKey: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  detectedType: string;
+  r2Key: string;
+  uploadUrl: string;
+  expiresAt: string;
+};
+
 export default function TestProjectFormPage() {
   const params = useParams<{ projectId: string }>();
   const projectId = Number(params.projectId);
@@ -45,6 +67,7 @@ export default function TestProjectFormPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -73,29 +96,128 @@ export default function TestProjectFormPage() {
     e.preventDefault();
     setError("");
     setSuccess("");
+    setSubmitting(true);
+
     try {
-      const formData = new FormData();
-      formData.append("fields", JSON.stringify(fieldValues));
-      for (const [fieldKey, files] of Object.entries(attachmentsByField)) {
+      // Build the list of files to upload
+      const fileList: FileInfo[] = [];
+      const attachmentFields = fields
+        .map((field, index) => ({ ...field, index }))
+        .filter((field) => field.type === "attachment");
+
+      for (const field of attachmentFields) {
+        const formFieldKey = `attachment_${field.index}`;
+        const files = attachmentsByField[formFieldKey];
         if (!files) continue;
         for (const file of Array.from(files)) {
-          formData.append(fieldKey, file);
+          if (!file.name || file.size === 0) continue;
+          const detectedType = getAttachmentType(file);
+          if (!detectedType) continue;
+          fileList.push({
+            formFieldKey,
+            fileName: file.name,
+            mimeType: file.type || "application/octet-stream",
+            fileSize: file.size,
+            detectedType,
+          });
         }
       }
 
-      const res = await fetch(`${WORKER_API_BASE_URL}/api/projects/${projectId}/form/test-submit`, {
+      if (fileList.length === 0) {
+        throw new Error("No files to upload");
+      }
+
+      // Step 1: Create submission first
+      const createRes = await fetch(`${WORKER_API_BASE_URL}/api/projects/${projectId}/form/create-submission`, {
         method: "POST",
         credentials: "include",
-        body: formData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fields: fieldValues,
+          createOnly: true, // Flag to create submission without processing files
+        }),
       });
-      const payload = (await res.json()) as SubmitResponse;
-      if (!res.ok) throw new Error(getApiError(payload, "Submission failed"));
+
+      if (!createRes.ok) {
+        const errPayload = await createRes.json();
+        throw new Error(getApiError(errPayload, "Failed to create submission"));
+      }
+
+      const { submissionId } = await createRes.json() as CreateSubmissionResponse;
+
+      // Step 2: Get presigned URLs
+      const presignedRes = await fetch(`${WORKER_API_BASE_URL}/api/upload/presigned`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId, submissionId, files: fileList }),
+      });
+
+      if (!presignedRes.ok) {
+        const errPayload = await presignedRes.json();
+        throw new Error(getApiError(errPayload, "Failed to get upload URLs"));
+      }
+
+      const { uploads } = await presignedRes.json() as PresignedResponse;
+
+      // Step 3: Upload files directly to R2 using presigned URLs
+      const uploadPromises = uploads.map(async (upload) => {
+        const file = Array.from(attachmentsByField[upload.formFieldKey] || new FileList()).find(
+          (f) => f.name === upload.fileName
+        );
+        if (!file) throw new Error(`File not found: ${upload.fileName}`);
+
+        const res = await fetch(upload.uploadUrl, {
+          method: "PUT",
+          body: file,
+          headers: {
+            "Content-Type": upload.mimeType,
+          },
+        });
+
+        if (!res.ok) {
+          throw new Error(`Failed to upload ${upload.fileName}: ${res.statusText}`);
+        }
+
+        return upload;
+      });
+
+      await Promise.all(uploadPromises);
+
+      // Step 4: Confirm uploads to create attachment records
+      const confirmRes = await fetch(`${WORKER_API_BASE_URL}/api/upload/confirm`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId,
+          submissionId,
+          uploads: uploads.map(({ r2Key, formFieldKey, fileName, fileSize, mimeType, detectedType }) => ({
+            r2Key,
+            formFieldKey,
+            fileName,
+            fileSize,
+            mimeType,
+            detectedType,
+          })),
+        }),
+      });
+
+      if (!confirmRes.ok) {
+        const errPayload = await confirmRes.json();
+        throw new Error(getApiError(errPayload, "Failed to confirm uploads"));
+      }
+
+      const confirmData = await confirmRes.json() as ConfirmResponse;
       setSuccess(
-        `Submitted successfully. Submission ID: ${payload.submissionId}. Attachments stored: ${payload.attachmentsStored}.`
+        `Submitted successfully. Submission ID: ${submissionId}. Attachments stored: ${confirmData.attachmentsStored}.`
       );
       setAttachmentsByField({});
+      setFieldValues({});
     } catch (e: any) {
       setError(e.message || "Submission failed");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -169,12 +291,26 @@ export default function TestProjectFormPage() {
             );
           })}
 
-          <button type="submit" className="button-primary rounded-xl px-4 py-2 text-sm">
-            Submit Test Form
+          <button
+            type="submit"
+            disabled={submitting}
+            className="button-primary rounded-xl px-4 py-2 text-sm disabled:opacity-50"
+          >
+            {submitting ? "Uploading..." : "Submit Test Form"}
           </button>
         </form>
       ) : null}
       </section>
     </div>
   );
+}
+
+function getAttachmentType(file: File): string | null {
+  const type = (file.type || "").toLowerCase();
+  const name = (file.name || "").toLowerCase();
+  if (type.startsWith("image/")) return "images";
+  if (type.startsWith("video/")) return "video";
+  if (type === "application/pdf" || name.endsWith(".pdf")) return "pdf";
+  if (type === "application/zip" || type === "application/x-zip-compressed" || name.endsWith(".zip")) return "zip";
+  return null;
 }
