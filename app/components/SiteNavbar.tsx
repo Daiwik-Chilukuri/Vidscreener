@@ -7,9 +7,20 @@ import type { SessionUser } from "../lib/session";
 export default function SiteNavbar({ user }: { user: SessionUser }) {
   return (
     <header className="sticky top-0 z-50 border-b border-[var(--color-border)] bg-[var(--color-surface)]/90 backdrop-blur">
-      <div className="mx-6 px-6 py-3.5 flex items-center justify-between gap-4">
+      <div className="mx-auto max-w-7xl px-5 sm:px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <BrandLogo href="/" iconSize="sm" />
+          {user ? (
+            <>
+              <Link href="/dashboard" className="inline-flex items-center gap-2.5">
+                <img src="/plakshauniversity_logo.jpg" alt="" width={28} height={28} className="rounded-md" />
+                <span className="text-[11px] text-[var(--color-text-muted)] font-medium">
+                  powered by <span className="text-[var(--color-text)] font-semibold">VidScreener</span>
+                </span>
+              </Link>
+            </>
+          ) : (
+            <BrandLogo href="/" iconOnly />
+          )}
         </div>
 
         <nav className="flex items-center gap-2">

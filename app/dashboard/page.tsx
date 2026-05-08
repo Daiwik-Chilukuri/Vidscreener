@@ -9,25 +9,24 @@ export default async function DashboardPage() {
   const { user, organization } = await getDashboardContext();
   if (!user) return null;
 
-  // Submitters have their own dedicated portal
   if (user.role === "submitter") {
     redirect("/dashboard/submitter/applications");
   }
 
-  // Admins without an organization need to create or join one
   if (user.role === "admin" && !organization) {
     return (
-      <div className="space-y-5">
-        <section className="rounded-2xl p-6 md:p-7">
-          <p className="text-xs uppercase tracking-wide text-[var(--color-primary)]">Setup Required</p>
-          <h1 className="text-2xl md:text-3xl font-semibold mt-2 text-[var(--color-text)]">
+      <div className="animate-fade-in-up opacity-0">
+        <div className="mb-6">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--color-primary)] mb-2">
+            Setup Required
+          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text)]">
             Welcome{user.name ? `, ${user.name.split(" ")[0]}` : ""}
           </h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-2 max-w-3xl">
-            You need to create or join an organization to start using VidScreener.
+          <p className="mt-2 text-[14px] text-[var(--color-text-muted)] max-w-lg">
+            Create or join an organization to start using VidScreener.
           </p>
-        </section>
-
+        </div>
         <CreateOrganizationForm />
       </div>
     );
@@ -35,153 +34,125 @@ export default async function DashboardPage() {
 
   if (user.role === "reviewer" || user.role === "evaluator") {
     return (
-      <div className="space-y-6">
-        <section className="rounded-2xl p-6 md:p-7">
-          <p className="text-xs uppercase tracking-wide text-[var(--color-primary)]">Evaluator Workspace</p>
-          <h1 className="text-2xl md:text-3xl font-semibold mt-2 text-[var(--color-text)]">Focused review flow</h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-2 max-w-2xl">
-            Use your queue to review assigned videos with rubric guidance, timestamp-grounded AI support,
-            and final human scoring.
+      <div className="animate-fade-in-up opacity-0 space-y-6">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--color-text-muted)] mb-2">
+            Evaluator
           </p>
-        </section>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text)]">
+            Dashboard
+          </h1>
+          <p className="mt-1 text-[14px] text-[var(--color-text-muted)] max-w-xl">
+            Review assigned videos with rubric guidance and AI-supported timestamp evidence.
+          </p>
+        </div>
 
         <EvaluatorSnapshot />
 
-        <section className="grid md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Link
             href="/dashboard/review-queue"
-            className="rounded-2xl border border-[var(--color-primary)]/40 bg-[var(--glow-primary-subtle)] p-6 hover:bg-[var(--glow-primary)] transition-colors group"
+            className="group rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 hover:border-[var(--color-primary)]/30 transition-colors duration-200"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-[11px] uppercase tracking-wide font-semibold text-[var(--color-primary)]">Quick Action</div>
-                <h3 className="text-lg font-semibold text-[var(--color-text)] mt-1">Open Review Queue</h3>
-                <p className="text-sm text-[var(--color-text-muted)] mt-1">Prioritize pending videos and complete evaluations.</p>
-              </div>
-              <svg className="h-5 w-5 text-[var(--color-primary)] group-hover:translate-x-0.5 transition-transform shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M5 12h14" />
-                <path d="m13 5 7 7-7 7" />
+            <div className="text-[var(--color-primary)]/60 group-hover:text-[var(--color-primary)] transition-colors mb-3">
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="m3 17 2 2 4-4m-6-8 2 2 4-4m4 2h8m-8 6h8m-8 6h8" />
               </svg>
             </div>
+            <h3 className="text-[15px] font-bold text-[var(--color-text)]">Open Review Queue</h3>
+            <p className="mt-1 text-[13px] text-[var(--color-text-muted)]">
+              Prioritize pending videos and complete evaluations.
+            </p>
           </Link>
           <Link
             href="/dashboard/projects"
-            className="rounded-2xl border border-[var(--color-primary)]/40 bg-[var(--glow-primary-subtle)] p-6 hover:bg-[var(--glow-primary)] transition-colors group"
+            className="group rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 hover:border-[var(--color-primary)]/30 transition-colors duration-200"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-[11px] uppercase tracking-wide font-semibold text-[var(--color-primary)]">Quick Action</div>
-                <h3 className="text-lg font-semibold text-[var(--color-text)] mt-1">Assigned Projects</h3>
-                <p className="text-sm text-[var(--color-text-muted)] mt-1">Track your workload and project-wise review progress.</p>
-              </div>
-              <svg className="h-5 w-5 text-[var(--color-primary)] group-hover:translate-x-0.5 transition-transform shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M5 12h14" />
-                <path d="m13 5 7 7-7 7" />
+            <div className="text-[var(--color-primary)]/60 group-hover:text-[var(--color-primary)] transition-colors mb-3">
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
               </svg>
             </div>
+            <h3 className="text-[15px] font-bold text-[var(--color-text)]">Assigned Projects</h3>
+            <p className="mt-1 text-[13px] text-[var(--color-text-muted)]">
+              Track workload and project-wise progress.
+            </p>
           </Link>
-        </section>
-
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="surface-card rounded-2xl p-5">
-            <div className="text-xs text-[var(--color-text-muted)]">Explainable AI</div>
-            <div className="mt-1 font-medium text-[var(--color-text)]">Timestamp-grounded suggestions</div>
-          </div>
-          <div className="surface-card rounded-2xl p-5">
-            <div className="text-xs text-[var(--color-text-muted)]">Human-in-the-loop</div>
-            <div className="mt-1 font-medium text-[var(--color-text)]">Evaluator makes final call</div>
-          </div>
-          <div className="surface-card rounded-2xl p-5">
-            <div className="text-xs text-[var(--color-text-muted)]">Review Quality</div>
-            <div className="mt-1 font-medium text-[var(--color-text)]">Rubric-level scoring discipline</div>
-          </div>
-        </section>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      <section className="rounded-2xl p-6 md:p-7">
-        <p className="text-xs uppercase tracking-wide text-[var(--color-primary)]">Dashboard</p>
-        <h1 className="text-2xl md:text-3xl font-semibold mt-2 text-[var(--color-text)]">
+    <div className="animate-fade-in-up opacity-0 space-y-6">
+      {/* Welcome header */}
+      <div>
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--color-text-muted)] mb-2">
+          {organization?.name || "Dashboard"}
+        </p>
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text)]">
           Welcome back{user.name ? `, ${user.name.split(" ")[0]}` : ""}
         </h1>
-        <p className="text-sm text-[var(--color-text-muted)] mt-2 max-w-3xl">
-          Here's a quick look at what's happening across your organization
-          {organization ? ` - ${organization.name}.` : "."}
-        </p>
-      </section>
+      </div>
 
+      {/* Stats */}
       <AdminSnapshot />
 
-      <section className="grid md:grid-cols-3 gap-4">
-        <Link
-          href="/dashboard/projects"
-          className="rounded-2xl border border-[var(--color-primary)]/40 bg-[var(--glow-primary-subtle)] p-6 hover:bg-[var(--glow-primary)] transition-colors group"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-[11px] uppercase tracking-wide font-semibold text-[var(--color-primary)]">Quick Action</div>
-              <h3 className="text-lg font-semibold text-[var(--color-text)] mt-1">Create Project</h3>
-              <p className="text-sm text-[var(--color-text-muted)] mt-1">Set up a new video evaluation project.</p>
+      {/* Quick actions */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {[
+          {
+            label: "Create Project",
+            desc: "Set up a new evaluation project with rubrics and forms.",
+            href: "/dashboard/projects",
+            icon: (
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <path d="M12 8v8M8 12h8" />
+              </svg>
+            ),
+          },
+          {
+            label: "Manage Evaluators",
+            desc: "Invite evaluators and assign them to projects.",
+            href: "/dashboard/evaluators",
+            icon: (
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="9" cy="7" r="3" />
+                <path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2" />
+                <circle cx="18" cy="8" r="2" />
+                <path d="M21 21v-2a3 3 0 0 0-3-3" />
+                <path d="M15 3.5a3 3 0 0 1 0 5" />
+              </svg>
+            ),
+          },
+          {
+            label: "Browse Videos",
+            desc: "View and track all submitted video responses.",
+            href: "/dashboard/videos",
+            icon: (
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="4" width="20" height="16" rx="3" />
+                <polygon points="10,8 17,12 10,16" />
+              </svg>
+            ),
+          },
+        ].map((action) => (
+          <Link
+            key={action.label}
+            href={action.href}
+            className="group rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 hover:border-[var(--color-primary)]/30 transition-colors duration-200"
+          >
+            <div className="text-[var(--color-primary)]/60 group-hover:text-[var(--color-primary)] transition-colors mb-3">
+              {action.icon}
             </div>
-            <svg className="h-5 w-5 text-[var(--color-primary)] group-hover:translate-x-0.5 transition-transform shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M5 12h14" />
-              <path d="m13 5 7 7-7 7" />
-            </svg>
-          </div>
-        </Link>
-
-        <Link
-          href="/dashboard/evaluators"
-          className="rounded-2xl border border-[var(--color-primary)]/40 bg-[var(--glow-primary-subtle)] p-6 hover:bg-[var(--glow-primary)] transition-colors group"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-[11px] uppercase tracking-wide font-semibold text-[var(--color-primary)]">Quick Action</div>
-              <h3 className="text-lg font-semibold text-[var(--color-text)] mt-1">Manage Evaluators</h3>
-              <p className="text-sm text-[var(--color-text-muted)] mt-1">Invite evaluators and manage project assignments.</p>
-            </div>
-            <svg className="h-5 w-5 text-[var(--color-primary)] group-hover:translate-x-0.5 transition-transform shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M5 12h14" />
-              <path d="m13 5 7 7-7 7" />
-            </svg>
-          </div>
-        </Link>
-
-        <Link
-          href="/dashboard/videos"
-          className="rounded-2xl border border-[var(--color-primary)]/40 bg-[var(--glow-primary-subtle)] p-6 hover:bg-[var(--glow-primary)] transition-colors group"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-[11px] uppercase tracking-wide font-semibold text-[var(--color-primary)]">Quick Action</div>
-              <h3 className="text-lg font-semibold text-[var(--color-text)] mt-1">View Videos</h3>
-              <p className="text-sm text-[var(--color-text-muted)] mt-1">Browse and track video submissions.</p>
-            </div>
-            <svg className="h-5 w-5 text-[var(--color-primary)] group-hover:translate-x-0.5 transition-transform shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M5 12h14" />
-              <path d="m13 5 7 7-7 7" />
-            </svg>
-          </div>
-        </Link>
-      </section>
-
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="surface-card rounded-2xl p-5">
-          <div className="text-xs text-[var(--color-text-muted)]">Explainable AI</div>
-          <div className="mt-1 font-medium text-[var(--color-text)]">Evidence-backed AI insights</div>
-        </div>
-        <div className="surface-card rounded-2xl p-5">
-          <div className="text-xs text-[var(--color-text-muted)]">Human-in-the-loop</div>
-          <div className="mt-1 font-medium text-[var(--color-text)]">Evaluator final authority</div>
-        </div>
-        <div className="surface-card rounded-2xl p-5">
-          <div className="text-xs text-[var(--color-text-muted)]">Operational Scale</div>
-          <div className="mt-1 font-medium text-[var(--color-text)]">Multi-project, multi-evaluator control</div>
-        </div>
-      </section>
+            <h3 className="text-[15px] font-bold text-[var(--color-text)] group-hover:text-[var(--color-primary)] transition-colors">
+              {action.label}
+            </h3>
+            <p className="mt-1 text-[13px] text-[var(--color-text-muted)]">{action.desc}</p>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }

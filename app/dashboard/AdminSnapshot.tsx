@@ -88,33 +88,56 @@ export default function AdminSnapshot() {
       totalVideos,
       reviewedVideos,
       totalEvaluators,
+      completionRate: totalVideos > 0 ? Math.round((reviewedVideos / totalVideos) * 100) : 0,
     };
   }, [projectPayload, videoGroups, evaluatorGroups]);
 
   if (loading) {
-    return <div className="surface-card rounded-2xl p-6 text-sm text-[var(--color-text-muted)]">Loading snapshot...</div>;
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 animate-pulse">
+            <div className="h-3 w-20 bg-[var(--color-border)] rounded mb-3" />
+            <div className="h-8 w-12 bg-[var(--color-border)] rounded" />
+          </div>
+        ))}
+      </div>
+    );
   }
 
   if (error) {
-    return <div className="surface-card rounded-2xl p-6 text-sm text-[var(--color-primary)]">{error}</div>;
+    return (
+      <div className="rounded-xl border border-[var(--color-primary)]/20 bg-[var(--color-primary)]/5 p-5 text-[13px] text-[var(--color-primary)] font-medium">
+        {error}
+      </div>
+    );
   }
 
-  return (
-    <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-5">
-      <Metric label="Total Projects" value={summary.totalProjects} />
-      <Metric label="Active Projects" value={summary.activeProjects} />
-      <Metric label="Total Submissions" value={summary.totalVideos} />
-      <Metric label="Reviewed Videos" value={summary.reviewedVideos} />
-      <Metric label="Evaluator Assignments" value={summary.totalEvaluators} />
-    </section>
-  );
-}
+  const metrics = [
+    { label: "Projects", value: summary.totalProjects, sub: `${summary.activeProjects} active` },
+    { label: "Submissions", value: summary.totalVideos, sub: `${summary.completionRate}% reviewed` },
+    { label: "Evaluators", value: summary.totalEvaluators, sub: "Assigned to projects" },
+    { label: "Reviewed", value: summary.reviewedVideos, sub: `${summary.totalVideos - summary.reviewedVideos} pending` },
+  ];
 
-function Metric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="surface-card rounded-2xl p-6">
-      <div className="text-[15px] text-[var(--color-text-muted)]">{label}</div>
-      <div className="text-5xl leading-none font-semibold text-[var(--color-text)] mt-2">{value}</div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {metrics.map((m) => (
+        <div
+          key={m.label}
+          className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 hover:border-[var(--color-border-strong)] transition-colors duration-200"
+        >
+          <div className="text-[11px] font-bold uppercase tracking-[0.15em] text-[var(--color-text-muted)] mb-2">
+            {m.label}
+          </div>
+          <div className="text-[2rem] font-black leading-none text-[var(--color-text)] tracking-tight tabular-nums">
+            {m.value}
+          </div>
+          <div className="mt-1.5 text-[12px] text-[var(--color-text-muted)] font-medium">
+            {m.sub}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

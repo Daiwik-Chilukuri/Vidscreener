@@ -4,14 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { WORKER_API_BASE_URL } from "../../lib/api";
 
-type QueueItem = {
-  id: number;
-  projectId: number;
-  projectName: string;
-  title: string;
-  status: string;
-};
-
+type QueueItem = { id: number; projectId: number; projectName: string; title: string; status: string };
 type QueueResponse = { queue?: QueueItem[]; error?: string };
 
 export default function ReviewQueuePage() {
@@ -22,18 +15,12 @@ export default function ReviewQueuePage() {
   useEffect(() => {
     async function load() {
       try {
-        const res = await fetch(`${WORKER_API_BASE_URL}/api/evaluator/review-queue`, {
-          method: "GET",
-          credentials: "include",
-        });
+        const res = await fetch(`${WORKER_API_BASE_URL}/api/evaluator/review-queue`, { method: "GET", credentials: "include" });
         const payload = (await res.json()) as QueueResponse;
         if (!res.ok) throw new Error(payload.error || "Failed to load queue");
         setQueue(payload.queue || []);
-      } catch (e: any) {
-        setError(e.message || "Failed to load queue");
-      } finally {
-        setLoading(false);
-      }
+      } catch (e: any) { setError(e.message || "Failed to load queue"); }
+      finally { setLoading(false); }
     }
     load();
   }, []);
@@ -48,98 +35,80 @@ export default function ReviewQueuePage() {
     return [...grouped.entries()];
   }, [queue]);
 
-  const reviewedCount = useMemo(
-    () => queue.filter((item) => item.status === "reviewed").length,
-    [queue]
-  );
+  const reviewedCount = queue.filter((item) => item.status === "reviewed").length;
 
   return (
-    <div className="max-w-[1000px] mx-auto py-8 lg:py-12">
-      <header className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-[var(--foreground)]">Review Queue</h1>
-          <p className="mt-2 text-sm text-[var(--muted)] max-w-xl">
-            Pending video evaluations assigned to you. AI pre-processing surfaces critical flags to help you prioritize your workflow.
-          </p>
+    <div className="animate-fade-in-up opacity-0 space-y-8">
+      <div>
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--color-text-muted)] mb-2">Evaluator</p>
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text)]">Review Queue</h1>
+        <p className="mt-1 text-[14px] text-[var(--color-text-muted)]">{queue.length} videos assigned · {reviewedCount} completed</p>
+      </div>
+
+      {loading && (
+        <div className="space-y-4">
+          {Array.from({ length: 3 }).map((_, i) => (<div key={i} className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] h-16 animate-pulse" />))}
         </div>
-      </header>
-
-      {loading ? (
-        <div className="py-20 text-center text-sm font-medium text-[var(--muted)] animate-pulse">Loading queue...</div>
-      ) : null}
-
-      {error ? (
-        <div className="bg-rose-900/30 border border-rose-800 text-rose-400 px-4 py-3 rounded-xl text-sm font-medium">{error}</div>
-      ) : null}
-
-      {!loading && !error && queue.length > 0 && (
-        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-16">
-          <div className="bg-[var(--surface-1)] border border-[var(--border-strong)] rounded-2xl p-6 shadow-[var(--shadow-sm)]">
-             <div className="text-[11px] font-semibold tracking-wider text-[var(--muted)] uppercase mb-2">Total Queue</div>
-             <div className="text-4xl font-semibold tracking-tight text-[var(--foreground)]">{queue.length}</div>
-          </div>
-          <div className="bg-[var(--surface-1)] border border-[var(--border-strong)] rounded-2xl p-6 shadow-[var(--shadow-sm)]">
-             <div className="text-[11px] font-semibold tracking-wider text-[var(--muted)] uppercase mb-2">Active Projects</div>
-             <div className="text-4xl font-semibold tracking-tight text-[var(--foreground)]">{byProject.length}</div>
-          </div>
-          <div className="bg-[var(--surface-1)] border border-[var(--border-strong)] rounded-2xl p-6 shadow-[var(--shadow-sm)]">
-             <div className="text-[11px] font-semibold tracking-wider text-[var(--muted)] uppercase mb-2">Pending</div>
-             <div className="text-4xl font-semibold tracking-tight text-amber-400">{queue.length - reviewedCount}</div>
-          </div>
-          <div className="bg-[var(--surface-1)] border border-[var(--border-strong)] rounded-2xl p-6 shadow-[var(--shadow-sm)]">
-             <div className="text-[11px] font-semibold tracking-wider text-[var(--muted)] uppercase mb-2">Completed</div>
-             <div className="text-4xl font-semibold tracking-tight text-emerald-400">{reviewedCount}</div>
-          </div>
-        </section>
       )}
 
-      <div className="space-y-12">
-        {byProject.map(([projectName, items]) => (
-          <section key={projectName}>
-            <div className="flex items-center justify-between mb-4 border-b border-[var(--border-soft)] pb-2">
-               <h2 className="text-lg font-semibold tracking-tight text-[var(--foreground)]">{projectName}</h2>
-               <span className="text-xs font-medium text-[var(--muted)]">{items.length} videos</span>
-            </div>
+      {error && <div className="rounded-xl border border-[var(--color-primary)]/20 bg-[var(--color-primary)]/5 p-5 text-[13px] text-[var(--color-primary)] font-medium">{error}</div>}
 
-            <div className="bg-[var(--surface-1)] border border-[var(--border-strong)] rounded-2xl shadow-[var(--shadow-sm)] overflow-hidden">
-              <div className="divide-y divide-[var(--border-soft)]">
-                {items.map((item) => {
-                  const isReviewed = item.status === "reviewed";
-                  return (
-                    <div
-                      key={item.id}
-                      className="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 md:p-5 hover:bg-[var(--surface-2)] transition-colors"
-                    >
-                      <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-4 md:gap-6">
-                        <div className="flex items-center gap-3">
-                           {isReviewed ? (
-                             <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 shadow-sm" />
-                           ) : (
-                             <div className="w-2 h-2 rounded-full bg-amber-400 shrink-0 shadow-sm animate-pulse" />
-                           )}
-                           <div className="font-semibold text-[15px] truncate text-[var(--foreground)]">{item.title}</div>
-                        </div>
-                      </div>
+      {!loading && !error && queue.length === 0 && (
+        <div className="rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-12 text-center">
+          <p className="text-[14px] text-[var(--color-text-muted)] font-medium">Your queue is empty.</p>
+          <p className="text-[12px] text-[var(--color-text-muted)] mt-1">Videos assigned to you will appear here.</p>
+        </div>
+      )}
 
-                      <div className="flex items-center gap-4 shrink-0 px-[20px] sm:px-0">
-                        <span className={`text-[11px] font-bold uppercase tracking-wider ${isReviewed ? 'text-emerald-400' : 'text-amber-400'}`}>
-                          {item.status}
-                        </span>
-                        <Link
-                          href={`/dashboard/review-queue/${item.id}`}
-                          className="button-secondary h-9 px-4 rounded-lg flex items-center justify-center text-xs font-semibold hover:border-[var(--foreground)] hover:text-[var(--foreground)] transition-all"
-                        >
-                          {isReviewed ? "View Decision" : "Start Evaluation"}
-                        </Link>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+      {/* Stats row */}
+      {!loading && !error && queue.length > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            { label: "Total", value: queue.length },
+            { label: "Projects", value: byProject.length },
+            { label: "Pending", value: queue.length - reviewedCount, warn: true },
+            { label: "Completed", value: reviewedCount, success: true },
+          ].map((s) => (
+            <div key={s.label} className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+              <div className="text-[10px] font-bold uppercase tracking-[0.15em] text-[var(--color-text-muted)] mb-1.5">{s.label}</div>
+              <div className={`text-2xl font-bold tabular-nums ${s.warn ? "text-amber-400" : s.success ? "text-emerald-400" : "text-[var(--color-text)]"}`}>{s.value}</div>
             </div>
-          </section>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
+
+      {/* Grouped by project */}
+      {byProject.map(([projectName, items]) => (
+        <div key={projectName}>
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--color-text-muted)] mb-1">Project</p>
+              <h2 className="text-[15px] font-bold text-[var(--color-text)]">{projectName}</h2>
+            </div>
+            <span className="text-[11px] text-[var(--color-text-muted)] font-medium">{items.length} videos</span>
+          </div>
+
+          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] overflow-hidden">
+            {items.map((item) => {
+              const isReviewed = item.status === "reviewed";
+              return (
+                <div key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-b border-[var(--color-border)] last:border-b-0 hover:bg-[var(--color-bg)] transition-colors">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className={`shrink-0 w-1.5 h-1.5 rounded-full ${isReviewed ? "bg-emerald-400" : "bg-amber-400 animate-pulse"}`} />
+                    <span className="text-[13px] font-semibold text-[var(--color-text)] truncate">{item.title}</span>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className={`text-[10px] font-bold uppercase tracking-[0.1em] ${isReviewed ? "text-emerald-400" : "text-amber-400"}`}>{item.status}</span>
+                    <Link href={`/dashboard/review-queue/${item.id}`} className="h-7 px-3 rounded-lg border border-[var(--color-border)] text-[var(--color-text)] text-[11px] font-semibold hover:border-[var(--color-primary)]/30 hover:text-[var(--color-primary)] transition-colors inline-flex items-center">
+                      {isReviewed ? "View" : "Evaluate"}
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
