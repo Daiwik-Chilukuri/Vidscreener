@@ -48,3 +48,5 @@ next-env.d.ts
 
 # YCL Data
 YCL 2026 Evaluations/
+
+**/__pycache__/
