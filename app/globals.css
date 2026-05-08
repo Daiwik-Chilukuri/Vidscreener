@@ -8,7 +8,7 @@
 :root {
   /* VidScreener Brand — Dark Mode Only */
   --color-primary: #F05438;
-  --color-bg: #000000;
+  --color-bg: #0a0a0a;
   --color-surface: #111111;
   --color-text: #FCFCFC;
   --color-text-muted: #888888;
@@ -179,14 +179,30 @@ body {
   color: rgba(240, 84, 56, 0.4);
 }
 
-/* Reduced motion — disable all animations */
+/* Global focus-visible ring */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-primary);
+}
+
+/* Reduced motion — disable all animations and decorative glow effects */
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in-up {
     animation: none !important;
     opacity: 1 !important;
   }
+  .animate-pulse {
+    animation: none !important;
+  }
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+  [aria-hidden="true"] {
+    opacity: 0 !important;
   }
 }

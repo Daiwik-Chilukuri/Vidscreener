@@ -50,3 +50,5 @@ next-env.d.ts
 YCL 2026 Evaluations/
 
 **/__pycache__/
+
+.commandcode/

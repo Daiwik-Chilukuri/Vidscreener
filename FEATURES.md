@@ -138,6 +138,12 @@ New admins without an organization see a "Setup Required" screen with **Create O
 - Overview shows stats: total videos, pending reviews, completed, assigned evaluators
 - Share form button to invite submitters
 
+### Admin Project View
+
+![Admin Flow — project overview, rubrics, videos, and evaluator assignment](docs/screenshots/admin.gif)
+
+The admin dashboard provides a complete project workspace with metric cards for total videos, evaluators assigned, pending reviews, and videos evaluated. From here admins configure rubrics, manage form fields, assign evaluators by email, and monitor video submissions.
+
 ### Project Creation (API)
 
 | Endpoint | Handler |
@@ -358,6 +364,10 @@ wrangler/pipeline/handler.ts
 - Stats bar: Total Queue, Active Projects, Pending, Completed
 - Quick action: "Start Evaluation" or "View Decision"
 
+![Evaluator Dashboard - review queue showing assigned videos with project grouping and status badges](docs/screenshots/eval.gif)
+
+The evaluator logs in and lands on their review queue, which shows all videos assigned to them grouped by project. Each video card displays a status badge (Pending/Reviewed), the project name, and a quick action button to start or continue evaluation.
+
 ### Review Queue API
 
 | Endpoint | Handler |
@@ -386,6 +396,10 @@ A multi-panel evaluation workspace:
 | **Submitted Form** | Read-only view of submitter's form responses |
 | **Attachments** | Video player + document viewer |
 
+
+![Evaluator Review Interface - multi-panel workspace with AI review analysis, human overrides, AI assistant chat, and video player](docs/screenshots/eval review.gif)
+
+The evaluator review interface is a multi-panel workspace combining AI-generated rubric scores with timestamp-grounded evidence, a video player with clickable AI timestamp markers, an AI assistant chat panel, and human override score inputs per rubric criterion.
 ### Video Player
 
 Custom video player with:
