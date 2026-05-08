@@ -17,5 +17,8 @@ bucket_name = "vidscreener"
 binding = "PIPELINE_QUEUE"
 queue = "vidscreener-pipeline"
 
+[[queues.consumers]]
+queue = "vidscreener-pipeline"
+
 [vars]
 R2_BUCKET_NAME = "vidscreener"

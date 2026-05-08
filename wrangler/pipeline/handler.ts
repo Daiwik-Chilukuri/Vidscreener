@@ -21,16 +21,23 @@ export async function handlePipelineQueueMessage(
   env: Env,
   db: any
 ): Promise<void> {
-  switch (message.type) {
-    case "process_submission":
-      await processSubmissionPipeline(message.submissionId!, message.attachmentId!, env, db);
-      break;
-    case "retry_stage1":
-      await retryStage1(message.videoAttachmentId!, env, db);
-      break;
-    case "retry_stage2":
-      await retryStage2(message.videoAttachmentId!, env, db);
-      break;
+  console.log(`[queue] handling message type=${message.type}`);
+  try {
+    switch (message.type) {
+      case "process_submission":
+        await processSubmissionPipeline(message.submissionId!, message.attachmentId!, env, db);
+        break;
+      case "retry_stage1":
+        await retryStage1(message.videoAttachmentId!, env, db);
+        break;
+      case "retry_stage2":
+        await retryStage2(message.videoAttachmentId!, env, db);
+        break;
+    }
+    console.log(`[queue] message type=${message.type} handled successfully`);
+  } catch (err) {
+    console.error(`[queue] message type=${message.type} failed:`, err);
+    throw err;
   }
 }
 
@@ -76,15 +83,37 @@ export async function processSubmissionPipeline(
   const formFields = formRows[0]?.fieldsJson ? JSON.parse(formRows[0].fieldsJson) : [];
   const submittedFields = submission.fieldsJson ? JSON.parse(submission.fieldsJson) : {};
 
-  // Create pipeline stages record
-  const [stageRecord] = await db
-    .insert(schema.projectVideoReviewStages)
-    .values({
-      videoAttachmentId: videoAttachment.id,
-      stage1Status: "running",
-      stage2Status: "pending",
-    })
-    .returning();
+  // Create pipeline stages record (idempotent — reuse existing record for this attachment)
+  const existingStages = await db
+    .select()
+    .from(schema.projectVideoReviewStages)
+    .where(eq(schema.projectVideoReviewStages.videoAttachmentId, videoAttachment.id));
+  let stageRecord: any;
+  if (existingStages.length > 0) {
+    stageRecord = existingStages[0];
+    console.log(`[pipeline] existing stage record found: id=${stageRecord.id}, stage1Status=${stageRecord.stage1Status}, stage2Status=${stageRecord.stage2Status}`);
+    if (stageRecord.stage1Status === "completed" && stageRecord.stage2Status === "completed") {
+      console.log(`[pipeline] pipeline already fully completed, skipping`);
+      return;
+    }
+    // Force restart: update to running, clear errors
+    await db
+      .update(schema.projectVideoReviewStages)
+      .set({ stage1Status: "running", stage1Error: null, stage2Status: "pending", stage2Error: null })
+      .where(eq(schema.projectVideoReviewStages.id, stageRecord.id));
+    console.log(`[pipeline] restarted stage record id=${stageRecord.id}`);
+  } else {
+    console.log(`[pipeline] creating new stage record for attachment=${videoAttachment.id}`);
+    [stageRecord] = await db
+      .insert(schema.projectVideoReviewStages)
+      .values({
+        videoAttachmentId: videoAttachment.id,
+        stage1Status: "running",
+        stage2Status: "pending",
+      })
+      .returning();
+    console.log(`[pipeline] stage record created: id=${stageRecord.id}`);
+  }
 
   // Update attachment pipeline status
   await db
@@ -119,7 +148,9 @@ export async function processSubmissionPipeline(
   // Run Stage 1
   let stage1Output: Stage1Output;
   try {
+    console.log(`[pipeline] running stage 1 for attachment=${videoAttachment.id}`);
     stage1Output = await runStage1(stage1Input, env);
+    console.log(`[pipeline] stage 1 completed for attachment=${videoAttachment.id}`);
 
     // Update stage 1 status
     await db
@@ -132,6 +163,7 @@ export async function processSubmissionPipeline(
       })
       .where(eq(schema.projectVideoReviewStages.id, stageRecord.id));
   } catch (error) {
+    console.error(`[pipeline] stage 1 failed for attachment=${videoAttachment.id}:`, error);
     await db
       .update(schema.projectVideoReviewStages)
       .set({

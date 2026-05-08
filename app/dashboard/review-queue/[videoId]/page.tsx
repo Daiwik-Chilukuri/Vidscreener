@@ -32,6 +32,15 @@ type ReviewItem = {
   note: string;
 };
 
+type PipelineStatus = {
+  pipelineStatus: "pending" | "stage1" | "stage2" | "completed" | "failed";
+  stage1Status?: "pending" | "running" | "completed" | "failed";
+  stage2Status?: "pending" | "running" | "completed" | "failed";
+  stage1Error?: string;
+  stage2Error?: string;
+  completedAt?: string;
+};
+
 type Payload = {
   video: { id: number; title: string; playbackUrl: string };
   project: { id: number; name: string };
@@ -40,6 +49,8 @@ type Payload = {
   submittedFields: Record<string, string>;
   attachments: Attachment[];
   review: { rubricBreakdown: ReviewItem[] };
+  pipelineStatus: PipelineStatus;
+  aiReviewJson: any;
 };
 
 type ErrorPayload = { error?: string };
@@ -56,6 +67,14 @@ function getApiError(payload: unknown, fallback: string) {
   return fallback;
 }
 
+function _timestampToSeconds(ts: string | number): number {
+  if (typeof ts === "number") return ts;
+  const parts = String(ts).split(":").map(Number);
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return Number(ts) || 0;
+}
+
 type PanelKey = "ai_review" | "review" | "ai_chat" | "rubric" | "submitted_form" | "attachments";
 
 const PANELS: { key: PanelKey; label: string }[] = [
@@ -66,12 +85,6 @@ const PANELS: { key: PanelKey; label: string }[] = [
   { key: "submitted_form", label: "Submitted Form" },
   { key: "attachments", label: "Attachments" },
 ];
-
-const MOCK_FLAGS: Record<number, string[]> = {
-  1: ["No clear audio (01:10 - 01:34)", "Multiple languages detected"],
-  2: ["Highly scripted cadence detected"],
-  3: ["Compliance Risk"],
-};
 
 // Generates a stable deterministic AI mock score for a rubric to show prefilling.
 function getMockAiScore(rubricId: number, weight: number = 10): number {
@@ -91,6 +104,8 @@ export default function EvaluatorReviewPage() {
   const [expandedNotes, setExpandedNotes] = useState<Record<number, boolean>>({});
   const [saveMessage, setSaveMessage] = useState("");
   const [savingReview, setSavingReview] = useState(false);
+  const [triggeringPipeline, setTriggeringPipeline] = useState(false);
+  const [triggerPipelineError, setTriggerPipelineError] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
 
   function seekToTime(seconds: number) {
@@ -127,10 +142,23 @@ export default function EvaluatorReviewPage() {
 
         dataToUse.rubrics.forEach(rubric => {
           const existing = existingBreakdown.find(b => b.rubricId === rubric.id);
-          const aiMockScore = getMockAiScore(rubric.id);
+
+          // Determine the AI score for this rubric
+          let aiScore = 0;
+          if (dataToUse.aiReviewJson?.rubricScores?.length) {
+            const rs = dataToUse.aiReviewJson.rubricScores.find((r: any) => r.rubricId === rubric.id);
+            if (rs) {
+              const maxVal = rs.scoreRange?.max || rubric.weight || 10;
+              // Normalize to 0-10 scale
+              aiScore = Math.round((rs.score / maxVal) * 10);
+            }
+          }
+          if (aiScore === 0) {
+            aiScore = getMockAiScore(rubric.id);
+          }
 
           // Use human rating if it exists and is > 0, else default to AI score
-          const rating = (existing && existing.rating > 0) ? existing.rating : aiMockScore;
+          const rating = (existing && existing.rating > 0) ? existing.rating : aiScore;
           const note = existing?.note || "";
 
           seed[rubric.id] = { rating, note };
@@ -164,6 +192,25 @@ export default function EvaluatorReviewPage() {
     setReviewValue(rubricId, "note", value);
     if (value.trim()) {
       setExpandedNotes((prev) => ({ ...prev, [rubricId]: true }));
+    }
+  }
+
+  async function triggerPipeline() {
+    setTriggerPipelineError("");
+    setTriggeringPipeline(true);
+    try {
+      const res = await fetch(`${WORKER_API_BASE_URL}/api/pipeline/videos/${videoId}/trigger`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const payload = await res.json() as ErrorPayload;
+      if (!res.ok) throw new Error(getApiError(payload, "Failed to trigger pipeline"));
+      // Refresh to get updated status
+      setData((prev) => prev ? { ...prev, pipelineStatus: { pipelineStatus: "pending" } } : prev);
+    } catch (e: any) {
+      setTriggerPipelineError(e.message || "Failed to trigger pipeline");
+    } finally {
+      setTriggeringPipeline(false);
     }
   }
 
@@ -207,18 +254,26 @@ export default function EvaluatorReviewPage() {
       if (rating > 0) completed += 1;
       totalScore += (rating / 10) * rubric.weight;
     }
-    // Also calculate the total AI score strictly from the AI base to display in the AI tab
+    // Use real AI scores from aiReviewJson if available
     let totalAiScore = 0;
-    for (const rubric of data.rubrics) {
-       totalAiScore += (getMockAiScore(rubric.id, rubric.weight));
+    if (data.aiReviewJson?.overallScore) {
+      totalAiScore = Math.round(data.aiReviewJson.overallScore);
     }
     return { completed, total, totalScore: Number(totalScore.toFixed(2)), totalAiScore: Number(totalAiScore.toFixed(2)) };
   }, [data, reviewValues]);
 
-  const flags = MOCK_FLAGS[videoId] || [];
-
   if (loading) return <div className="p-12 text-center text-[var(--muted)] animate-pulse font-medium">Loading evaluation studio...</div>;
   if (error || !data) return <div className="p-12 text-center text-[var(--color-primary)] font-medium">{error || "Not found"}</div>;
+
+  const pipelineStatus = data.pipelineStatus?.pipelineStatus;
+  const stage1Status = data.pipelineStatus?.stage1Status;
+  const stage2Status = data.pipelineStatus?.stage2Status;
+
+  // Never triggered — no stage record exists at all
+  const isNotTriggered = pipelineStatus === "pending" && !stage1Status && !stage2Status;
+  // AI pipeline has run (completed, failed, or in-progress)
+  const hasRunOrFailed = !isNotTriggered;
+  const isCompleted = pipelineStatus === "completed";
 
   const RADIUS = 28;
   const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -242,25 +297,99 @@ export default function EvaluatorReviewPage() {
 
         <div className="flex flex-col md:flex-row md:items-center gap-4">
            <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)] leading-none">{data.video.title}</h1>
-           {flags.length > 0 && (
-             <div className="flex flex-wrap items-center gap-2">
-                {flags.map((flag, idx) => {
-                  const isCritical = flag.toLowerCase().includes("risk") || flag.toLowerCase().includes("scripted");
-                  return (
-                    <span key={idx} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[10px] uppercase font-bold tracking-wider shadow-sm transition-colors ${
-                      isCritical ? 'bg-rose-900/30 border-rose-800 text-rose-400' : 'bg-amber-900/30 border-amber-800 text-amber-400'
-                    }`}>
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-                      {flag}
-                    </span>
-                  );
-                })}
-             </div>
-           )}
         </div>
       </div>
 
-      {/* Main Studio Split Grid - Original 2fr 1fr proportional sizing */}
+      {/* Not yet triggered */}
+      {isNotTriggered ? (
+        <div className="flex flex-col items-center justify-center flex-1 gap-6 py-16">
+          <div className="w-16 h-16 rounded-full bg-[var(--surface-1)] border border-[var(--border-soft)] flex items-center justify-center">
+            <svg className="w-8 h-8 text-[var(--muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <div className="text-center max-w-sm">
+            <h2 className="text-xl font-bold text-[var(--foreground)] mb-2">AI evaluation not yet started</h2>
+            <p className="text-[13px] text-[var(--muted)] leading-relaxed">
+              Add this video to the AI pipeline for automated transcription, segmentation, and rubric scoring. Or start your manual evaluation now.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              onClick={triggerPipeline}
+              disabled={triggeringPipeline}
+              className="button-primary h-10 px-6 rounded-lg text-[13px] font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              {triggeringPipeline ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-[var(--background)]/30 border-t-[var(--background)] rounded-full animate-spin" />
+                  Adding to queue...
+                </>
+              ) : (
+                <>
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+                  Add to AI Pipeline
+                </>
+              )}
+            </button>
+            {triggerPipelineError && (
+              <p className="text-[12px] text-rose-400">{triggerPipelineError}</p>
+            )}
+            <button
+              className="button-secondary h-10 px-6 rounded-lg text-[13px] font-semibold"
+            >
+              Start Manual Evaluation
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* AI has run, failed, or stuck — show Add to AI Pipeline to retry */}
+      {hasRunOrFailed && !isCompleted ? (
+        <div className="flex flex-col items-center justify-center flex-1 gap-6 py-16">
+          <div className="w-16 h-16 rounded-full bg-[var(--surface-1)] border border-[var(--border-soft)] flex items-center justify-center">
+            <svg className="w-8 h-8 text-[var(--muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
+            </svg>
+          </div>
+          <div className="text-center max-w-sm">
+            <h2 className="text-xl font-bold text-[var(--foreground)] mb-2">AI pipeline not complete</h2>
+            <p className="text-[13px] text-[var(--muted)] leading-relaxed">
+              The AI pipeline hasn&apos;t finished processing this video yet, or it encountered an issue. Add it to the queue again to retry, or start your manual evaluation now.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              onClick={triggerPipeline}
+              disabled={triggeringPipeline}
+              className="button-primary h-10 px-6 rounded-lg text-[13px] font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              {triggeringPipeline ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-[var(--background)]/30 border-t-[var(--background)] rounded-full animate-spin" />
+                  Adding to queue...
+                </>
+              ) : (
+                <>
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                  {pipelineStatus === "failed" || stage1Status === "failed" || stage2Status === "failed" ? "Retry AI Pipeline" : "Add to AI Pipeline"}
+                </>
+              )}
+            </button>
+            {triggerPipelineError && (
+              <p className="text-[12px] text-rose-400">{triggerPipelineError}</p>
+            )}
+            <button
+              className="button-secondary h-10 px-6 rounded-lg text-[13px] font-semibold"
+            >
+              Start Manual Evaluation
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Main Studio Split Grid */}
+      {isCompleted ? (
       <div className="grid grid-cols-1 xl:grid-cols-[2fr_1fr] gap-4 flex-1 min-h-0 overflow-hidden">
 
         {/* Left Side: Video & Tooling Tabs */}
@@ -297,7 +426,7 @@ export default function EvaluatorReviewPage() {
           <div className="flex-1 overflow-y-auto scroll-subtle p-5 md:p-6">
 
             {/* 1. AI REVIEW SECTION */}
-            {activePanel === "ai_review" ? (
+            {activePanel === "ai_review" && data.aiReviewJson ? (
               <div className="flex flex-col h-full animate-fade-in-up">
 
                 {/* AI Review Header with Circular SVG Score Indicator */}
@@ -317,7 +446,7 @@ export default function EvaluatorReviewPage() {
                              className="text-emerald-500 transition-all duration-1000 ease-out fill-transparent"
                              strokeWidth="5.5"
                              strokeDasharray={CIRCUMFERENCE}
-                             strokeDashoffset={DASH_OFFSET}
+                             strokeDashoffset={isNaN(Number(data.aiReviewJson.overallScore)) ? CIRCUMFERENCE : CIRCUMFERENCE - (Number(data.aiReviewJson.overallScore) / 100) * CIRCUMFERENCE}
                              strokeLinecap="round"
                              stroke="currentColor"
                              r={RADIUS} cx="35" cy="35"
@@ -325,77 +454,116 @@ export default function EvaluatorReviewPage() {
                          </svg>
                          <div className="absolute inset-0 flex flex-col items-center justify-center pt-[2px]">
                             <span className="text-[19px] font-extrabold tracking-tighter text-[var(--foreground)] leading-none">
-                               {reviewSummary.totalAiScore}
+                               {isNaN(Number(data.aiReviewJson.overallScore)) ? 0 : Math.round(Number(data.aiReviewJson.overallScore))}
                             </span>
                          </div>
                       </div>
-                      <div className="text-[9px] font-bold text-emerald-400 tracking-wider uppercase bg-emerald-900/30 px-2.5 py-1 rounded-md shadow-sm border border-emerald-800 mt-1">High Confidence</div>
+                      {(() => {
+                        const avgConfidence = data.aiReviewJson.rubricScores?.length
+                          ? data.aiReviewJson.rubricScores.reduce((s: number, r: any) => s + (r.confidenceScore || 0), 0) / data.aiReviewJson.rubricScores.length
+                          : 0;
+                        const label = avgConfidence >= 0.8 ? "High Confidence" : avgConfidence >= 0.5 ? "Medium Confidence" : "Low Confidence";
+                        const colorClass = avgConfidence >= 0.8 ? "text-emerald-400 bg-emerald-900/30 border-emerald-800" : avgConfidence >= 0.5 ? "text-amber-400 bg-amber-900/30 border-amber-800" : "text-rose-400 bg-rose-900/30 border-rose-800";
+                        return (
+                          <div className={`text-[9px] font-bold tracking-wider uppercase px-2.5 py-1 rounded-md shadow-sm border mt-1 ${colorClass}`}>{label}</div>
+                        );
+                      })()}
                    </div>
                 </div>
 
-                <p className="text-[13.5px] text-[var(--muted)] leading-relaxed mb-6">
-                  The applicant demonstrated exceptional foundational knowledge during the technical walkthrough. However, initial structured communication was lacking in the preamble. Score reflects deep technical depth balanced against minor presentation friction.
-                </p>
+                {data.aiReviewJson.rubricScores?.[0]?.justification ? (
+                  <p className="text-[13.5px] text-[var(--muted)] leading-relaxed mb-6">
+                    {data.aiReviewJson.rubricScores[0].justification}
+                  </p>
+                ) : null}
 
-                <h3 className="text-[11px] font-bold text-[var(--muted)] mb-3 tracking-wide uppercase">Key Timestamps</h3>
-                <div className="space-y-2.5 mb-8">
-                   <div onClick={() => seekToTime(4)} className="flex gap-3 border border-[var(--border-soft)] rounded-lg p-3 hover:border-[var(--foreground)] transition-colors cursor-pointer">
-                      <div className="px-1.5 py-0.5 rounded bg-[var(--surface-2)] border border-[var(--border-strong)] text-[var(--foreground)] font-mono text-[10px] font-semibold h-fit mt-0.5">00:04</div>
-                      <div>
-                        <div className="text-[13px] font-semibold text-[var(--foreground)] tracking-tight">Introduction Section</div>
-                         <p className="text-[12px] text-[var(--muted)] mt-1.5 leading-snug">Rambles slightly before getting to the core value proposition.</p>
-                      </div>
-                   </div>
-                   <div onClick={() => seekToTime(50)} className="flex gap-3 border border-[var(--border-soft)] rounded-lg p-3 hover:border-[var(--foreground)] transition-colors cursor-pointer group">
-                      <div className="px-1.5 py-0.5 rounded bg-[var(--foreground)] text-[var(--background)] font-mono text-[10px] font-semibold h-fit mt-0.5 transition-transform group-hover:scale-105">00:50</div>
-                      <div>
-                        <div className="text-[13px] font-semibold text-[var(--foreground)] tracking-tight">Product Walkthrough</div>
-                         <p className="text-[12px] text-[var(--muted)] mt-1.5 leading-snug">Executes a flawless technical walkthrough, highlighting primary edge cases.</p>
-                      </div>
-                   </div>
-                </div>
+                {data.aiReviewJson.keyMoments?.length ? (
+                  <>
+                    <h3 className="text-[11px] font-bold text-[var(--muted)] mb-3 tracking-wide uppercase">Key Moments</h3>
+                    <div className="space-y-2.5 mb-8">
+                      {data.aiReviewJson.keyMoments.map((moment: any, i: number) => {
+                        const startSeconds = _timestampToSeconds(moment.timestampStart);
+                        return (
+                          <div key={i} onClick={() => seekToTime(startSeconds)} className="flex gap-3 border border-[var(--border-soft)] rounded-lg p-3 hover:border-[var(--foreground)] transition-colors cursor-pointer">
+                            <div className="px-1.5 py-0.5 rounded bg-[var(--surface-2)] border border-[var(--border-strong)] text-[var(--foreground)] font-mono text-[10px] font-semibold h-fit mt-0.5">{moment.timestampStart}</div>
+                            <div>
+                              <div className="text-[13px] font-semibold text-[var(--foreground)] tracking-tight">{moment.label}</div>
+                              <p className="text-[12px] text-[var(--muted)] mt-1.5 leading-snug">{moment.description}</p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : null}
 
-                <h3 className="text-[11px] font-bold text-[var(--muted)] mb-3 tracking-wide uppercase">Per Rubric AI Score</h3>
-                <div className="space-y-2 mb-8">
-                   {data.rubrics.map(rubric => (
-                     <div key={rubric.id} className="flex items-center justify-between text-[13px] border-b border-[var(--border-soft)] pb-2 last:border-0 last:pb-0">
-                       <span className="text-[var(--foreground)] font-medium">{rubric.title}</span>
-                       <span className="font-mono font-bold text-[var(--foreground)] bg-[var(--surface-2)] px-2 py-0.5 rounded border border-[var(--border-strong)] shadow-sm">{getMockAiScore(rubric.id, rubric.weight)}/{rubric.weight}</span>
-                     </div>
-                   ))}
-                </div>
+                {data.aiReviewJson.rubricScores?.length ? (
+                  <>
+                    <h3 className="text-[11px] font-bold text-[var(--muted)] mb-3 tracking-wide uppercase">Per Rubric AI Score</h3>
+                    <div className="space-y-2 mb-8">
+                      {data.aiReviewJson.rubricScores.map((rs: any) => {
+                        const rubric = data.rubrics.find((r: any) => r.id === rs.rubricId);
+                        return (
+                          <div key={rs.rubricId} className="flex items-center justify-between text-[13px] border-b border-[var(--border-soft)] pb-2 last:border-0 last:pb-0">
+                            <span className="text-[var(--foreground)] font-medium">{rs.rubricTitle || rubric?.title || `Rubric ${rs.rubricId}`}</span>
+                            <span className="font-mono font-bold text-[var(--foreground)] bg-[var(--surface-2)] px-2 py-0.5 rounded border border-[var(--border-strong)] shadow-sm">
+                              {Math.round(rs.score)}/{rs.scoreRange?.max || rubric?.weight || 10}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : null}
 
-                <h3 className="text-[11px] font-bold text-[var(--muted)] mb-3 tracking-wide uppercase">Confidence Signal Block</h3>
-                <div className="bg-[var(--surface-1)] border border-[var(--border-strong)] rounded-xl p-5 shadow-sm">
+                {data.aiReviewJson.confidenceTimeline?.length ? (
+                  <>
+                    <h3 className="text-[11px] font-bold text-[var(--muted)] mb-3 tracking-wide uppercase">Confidence Signal Block</h3>
+                    <div className="bg-[var(--surface-1)] border border-[var(--border-strong)] rounded-xl p-5 shadow-sm">
+                       <div className="flex w-full h-[26px] rounded-md overflow-hidden ring-1 ring-black/5 shadow-inner">
+                         {data.aiReviewJson.confidenceTimeline.map((entry: any, i: number) => {
+                           const seconds = _timestampToSeconds(entry.timestamp);
+                           const colorClass = entry.confidence >= 0.7 ? "bg-emerald-500" : entry.confidence >= 0.4 ? "bg-amber-400" : "bg-rose-500";
+                           return (
+                             <div key={i} onClick={() => seekToTime(seconds)} className={`${colorClass} hover:brightness-110 transition-colors relative group cursor-pointer`} style={{ width: `${(entry.confidence || 0.5) * 100}%` }} title={`${entry.timestamp} - ${Math.round(entry.confidence * 100)}%`}>
+                               <div className="absolute opacity-0 group-hover:opacity-100 -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] py-1 px-2 rounded font-semibold whitespace-nowrap z-10 shadow-lg pointer-events-none transition-opacity">{entry.timestamp} {entry.label}</div>
+                             </div>
+                           );
+                         })}
+                       </div>
+                       <div className="flex justify-between mt-4 text-[10px] font-bold text-[var(--muted)] uppercase tracking-wider">
+                         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 shadow-sm"></span> High Signal</span>
+                         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-amber-400 shadow-sm"></span> Low Signal</span>
+                       </div>
+                    </div>
+                  </>
+                ) : null}
 
-                   {/* Intuitive Segmented Bar Timeline */}
-                   <div className="flex w-full h-[26px] rounded-md overflow-hidden ring-1 ring-black/5 shadow-inner">
-                      {/* Segment 1: High */}
-                      <div onClick={() => seekToTime(0)} className="bg-emerald-500 w-[20%] border-r border-black/10 hover:brightness-110 transition-colors relative group cursor-pointer" title="00:00 - High Confidence">
-                        <div className="absolute opacity-0 group-hover:opacity-100 -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] py-1 px-2 rounded font-semibold whitespace-nowrap z-10 shadow-lg pointer-events-none transition-opacity">00:00 Intro</div>
-                      </div>
-                      {/* Segment 2: Low */}
-                      <div onClick={() => seekToTime(45)} className="bg-amber-400 w-[15%] border-r border-black/10 hover:brightness-110 transition-colors relative group cursor-pointer" title="00:45 - Low Confidence">
-                         <div className="absolute opacity-0 group-hover:opacity-100 -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] py-1 px-2 rounded font-semibold whitespace-nowrap z-10 shadow-lg pointer-events-none transition-opacity">00:45 Struggle</div>
-                      </div>
-                      {/* Segment 3: High */}
-                      <div onClick={() => seekToTime(75)} className="bg-emerald-500 w-[45%] border-r border-black/10 hover:brightness-110 transition-colors relative group cursor-pointer" title="01:15 - High Confidence">
-                         <div className="absolute opacity-0 group-hover:opacity-100 -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] py-1 px-2 rounded font-semibold whitespace-nowrap z-10 shadow-lg pointer-events-none transition-opacity">01:15 Demo Core</div>
-                      </div>
-                      {/* Segment 4: Medium */}
-                      <div onClick={() => seekToTime(86)} className="bg-emerald-300 w-[20%] hover:brightness-110 transition-colors relative group cursor-pointer" title="01:26 - Medium Confidence">
-                         <div className="absolute opacity-0 group-hover:opacity-100 -top-8 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[10px] py-1 px-2 rounded font-semibold whitespace-nowrap z-10 shadow-lg pointer-events-none transition-opacity">01:26 Conclusion</div>
-                      </div>
-                   </div>
-
-                   <div className="flex justify-between mt-4 text-[10px] font-bold text-[var(--muted)] uppercase tracking-wider">
-                     <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 shadow-sm"></span> High Signal</span>
-                     <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-amber-400 shadow-sm"></span> Low Signal</span>
-                   </div>
-                </div>
+                {data.aiReviewJson.flaggedIssues?.length ? (
+                  <div className="mt-6 p-4 bg-rose-900/20 border border-rose-800/40 rounded-xl">
+                    <h3 className="text-[11px] font-bold text-rose-400/80 mb-2 tracking-wide uppercase">Flagged Issues</h3>
+                    <ul className="space-y-1">
+                      {data.aiReviewJson.flaggedIssues.map((issue: string, i: number) => (
+                        <li key={i} className="text-[12px] text-rose-300/70 flex items-start gap-2">
+                          <span className="mt-0.5 text-rose-400">⚠</span>
+                          {issue}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
 
               </div>
-            ) : null}
+            ) : (
+              <div className="flex flex-col items-center justify-center h-full text-center py-16">
+                <div className="w-16 h-16 rounded-full bg-[var(--surface-1)] border border-[var(--border-soft)] flex items-center justify-center mb-4">
+                  <svg className="w-8 h-8 text-[var(--muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+                <p className="text-[13px] text-[var(--muted)]">AI evaluation not available.</p>
+              </div>
+            )}
 
             {/* 2. HUMAN REVIEW / OVERRIDE SECTION */}
             {activePanel === "review" ? (
@@ -601,6 +769,7 @@ export default function EvaluatorReviewPage() {
           </div>
         </div>
       </div>
+      ) : null}
     </div>
   );
 }

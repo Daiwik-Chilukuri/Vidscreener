@@ -14,13 +14,6 @@ type QueueItem = {
 
 type QueueResponse = { queue?: QueueItem[]; error?: string };
 
-// Mock flags for visual design demonstration
-const MOCK_FLAGS: Record<number, string[]> = {
-  1: ["No clear audio", "Multilingual"],
-  2: ["Over-polished / Scripted"],
-  3: ["Compliance Risk"],
-};
-
 export default function ReviewQueuePage() {
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -111,7 +104,6 @@ export default function ReviewQueuePage() {
             <div className="bg-[var(--surface-1)] border border-[var(--border-strong)] rounded-2xl shadow-[var(--shadow-sm)] overflow-hidden">
               <div className="divide-y divide-[var(--border-soft)]">
                 {items.map((item) => {
-                  const flags = MOCK_FLAGS[item.id] || [];
                   const isReviewed = item.status === "reviewed";
                   return (
                     <div
@@ -127,18 +119,6 @@ export default function ReviewQueuePage() {
                            )}
                            <div className="font-semibold text-[15px] truncate text-[var(--foreground)]">{item.title}</div>
                         </div>
-
-                        {/* Static AI Flags Preview Pipeline */}
-                        {flags.length > 0 && (
-                          <div className="flex flex-wrap gap-2 ml-[20px] sm:ml-0">
-                             {flags.map(flag => (
-                               <span key={flag} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-rose-900/30 border border-rose-800 text-rose-400 text-[10px] uppercase font-bold tracking-wider">
-                                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-                                 {flag}
-                               </span>
-                             ))}
-                          </div>
-                        )}
                       </div>
 
                       <div className="flex items-center gap-4 shrink-0 px-[20px] sm:px-0">

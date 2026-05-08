@@ -5,6 +5,7 @@ import * as schema from "../../db/schema";
 import { eq } from "drizzle-orm";
 import type { Env } from "../index";
 import { getPipelineStatus, triggerPipeline, processSubmissionPipeline } from "./handler";
+import { getUserWithRole } from "../utils/user";
 
 function json(data: unknown, status: number, corsHeaders: Record<string, string>) {
   return new Response(JSON.stringify(data), {
@@ -78,6 +79,52 @@ export async function handlePipelineStatus(
   try {
     const status = await getPipelineStatus(videoAttachmentId, db);
     return json(status, 200, corsHeaders);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Internal server error";
+    return json({ error: message }, 500, corsHeaders);
+  }
+}
+
+export async function handlePipelineTrigger(
+  req: Request,
+  env: Env,
+  db: any,
+  videoAttachmentId: number
+) {
+  const corsHeaders = getCorsHeaders(req, env);
+
+  try {
+    const user = await getUserWithRole(req, env, db);
+    if (!user || (user.role !== "admin" && user.role !== "system" && user.role !== "evaluator" && user.role !== "reviewer")) {
+      return json({ error: "Unauthorized" }, 403, corsHeaders);
+    }
+
+    const attachmentRows = await db
+      .select()
+      .from(schema.projectFormSubmissionAttachments)
+      .where(eq(schema.projectFormSubmissionAttachments.id, videoAttachmentId));
+
+    if (attachmentRows.length === 0) {
+      return json({ error: "Video not found" }, 404, corsHeaders);
+    }
+
+    const attachment = attachmentRows[0];
+    if (attachment.attachmentType !== "video") {
+      return json({ error: "Not a video attachment" }, 400, corsHeaders);
+    }
+
+    const message: any = {
+      type: "process_submission",
+      submissionId: attachment.submissionId,
+      attachmentId: videoAttachmentId,
+    };
+    await env.PIPELINE_QUEUE.send(message);
+
+    return json(
+      { success: true, message: "Added to AI pipeline queue", videoAttachmentId },
+      202,
+      corsHeaders
+    );
   } catch (e) {
     const message = e instanceof Error ? e.message : "Internal server error";
     return json({ error: message }, 500, corsHeaders);

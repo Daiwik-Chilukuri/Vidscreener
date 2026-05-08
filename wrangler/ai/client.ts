@@ -60,9 +60,6 @@ export async function chatCompletion(
           temperature,
           max_output_tokens: maxTokens,
         },
-        thinking_config: {
-          thinking_level: thinkingLevel,
-        },
       }),
     }
   );
@@ -138,9 +135,6 @@ export async function chatCompletionWithVideo(
         generation_config: {
           temperature,
           max_output_tokens: maxTokens,
-        },
-        thinking_config: {
-          thinking_level: thinkingLevel,
         },
       }),
     }

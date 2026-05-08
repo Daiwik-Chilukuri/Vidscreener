@@ -1,4 +1,6 @@
 import { getDB } from "../db/drizzle";
+import * as schema from "../db/schema";
+import { eq } from "drizzle-orm";
 import { getCorsHeaders } from "./utils/cors";
 import {
   handleRegister,
@@ -57,14 +59,17 @@ import {
   handleConfirmUpload,
   handleCreateSubmission,
   handleSubmitterCreateSubmission,
+  handleGetSubmissionForPipeline,
+  handleWriteEvaluation,
 } from "./routes";
 import {
   handlePipelineProcess,
   handlePipelineStatus,
+  handlePipelineTrigger,
   handlePipelineRetry,
   handlePipelineTimeline,
 } from "./pipeline/routes";
-import { handlePipelineQueueMessage } from "./pipeline/handler";
+import { handlePipelineQueueMessage, processSubmissionPipeline } from "./pipeline/handler";
 import type { PipelineMessage } from "./ai/types";
 
 export default {
@@ -364,13 +369,77 @@ export default {
       return handlePipelineRetry(req, env, db, Number(pipelineRetryMatch[1]));
     }
 
+    const pipelineTriggerMatch = url.pathname.match(/^\/api\/pipeline\/videos\/(\d+)\/trigger$/);
+    if (pipelineTriggerMatch && req.method === "POST") {
+      return handlePipelineTrigger(req, env, db, Number(pipelineTriggerMatch[1]));
+    }
+
+    // Debug: sync pipeline trigger (bypasses queue)
+    const pipelineSyncMatch = url.pathname.match(/^\/api\/pipeline\/videos\/(\d+)\/sync$/);
+    if (pipelineSyncMatch && req.method === "POST") {
+      const attachmentId = Number(pipelineSyncMatch[1]);
+      try {
+        console.log(`[sync] testing db...`);
+        console.log(`[sync] schema keys:`, Object.keys(schema).slice(0, 5));
+        const test = await db.select().from(schema.projectFormSubmissionAttachments).limit(1);
+        console.log(`[sync] db works, rows:`, test.length);
+        const attachmentRows = await db
+          .select()
+          .from(schema.projectFormSubmissionAttachments)
+          .where(eq(schema.projectFormSubmissionAttachments.id, attachmentId));
+        if (attachmentRows.length === 0) {
+          return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
+        }
+        const attachment = attachmentRows[0];
+        console.log(`[sync] calling processSubmissionPipeline...`);
+        await processSubmissionPipeline(attachment.submissionId, attachmentId, env, db);
+        console.log(`[sync] done`);
+        return new Response(JSON.stringify({ success: true, attachmentId }), { status: 200, headers: { "Content-Type": "application/json" } });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[sync-pipeline] error:`, err);
+        return new Response(JSON.stringify({ error: msg }), { status: 500, headers: { "Content-Type": "application/json" } });
+      }
+    }
+
     const pipelineTimelineMatch = url.pathname.match(/^\/api\/pipeline\/videos\/(\d+)\/timeline$/);
     if (pipelineTimelineMatch && req.method === "GET") {
       return handlePipelineTimeline(req, env, db, Number(pipelineTimelineMatch[1]));
     }
 
+    // ── Python GCP Pipeline Integration ─────────────────────────────────────
+    // GET /api/submissions/{id} — fetch submission + attachments for GCP pipeline
+    const submissionMatch = url.pathname.match(/^\/api\/submissions\/(\d+)$/);
+    if (submissionMatch && req.method === "GET") {
+      return handleGetSubmissionForPipeline(req, env, db, Number(submissionMatch[1]));
+    }
+
+    // PATCH /api/submissions/{id}/evaluation — write AI evaluation from GCP pipeline
+    const evaluationMatch = url.pathname.match(/^\/api\/submissions\/(\d+)\/evaluation$/);
+    if (evaluationMatch && req.method === "PATCH") {
+      return handleWriteEvaluation(req, env, db, Number(evaluationMatch[1]));
+    }
+
     // Default: Not found
     return new Response("Not found", { status: 404 });
+  },
+
+  async queue(batch: MessageBatch<PipelineMessage>, env: Env): Promise<void> {
+    const db = getDB(env);
+    for (const message of batch.messages) {
+      console.log(`[queue-consumer] received message type=${message.body?.type}, attempts=${message.attempts}`);
+      try {
+        await handlePipelineQueueMessage(message.body, env, db);
+        message.ack();
+      } catch (err) {
+        console.error(`[queue-consumer] error:`, err);
+        if (message.attempts < 3) {
+          message.retry();
+        } else {
+          message.ack();
+        }
+      }
+    }
   }
 };
 

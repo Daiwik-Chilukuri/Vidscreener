@@ -3,8 +3,9 @@
 
 import type { Env } from "../index";
 import type { Stage1Input, Stage1Output, ExtractedDocument, VideoPreScreening, VideoIssue } from "./types";
-import { chatCompletion, chatCompletionWithVideo, buildSystemMessage, buildUserMessage, getModelName, type ThinkingLevel } from "./client";
+import { chatCompletion, chatCompletionWithVideo, buildSystemMessage, buildUserMessage, getModelName, videoPartFromUri, type ThinkingLevel } from "./client";
 import { STAGE1_SYSTEM_PROMPT, buildStage1UserPrompt } from "./prompts";
+import { createR2PresignedGetUrl } from "../utils/presign";
 
 const THINKING_LEVEL: ThinkingLevel = "high";
 
@@ -40,35 +41,36 @@ export async function runStage1(input: Stage1Input, env: Env): Promise<Stage1Out
     })
   );
 
-  // Step 1: Transcribe video using Gemini with video input
+  // Step 1: Transcribe video using Gemini with video input via presigned R2 URL
   let videoTranscript = "";
   if (videoAttachment) {
     try {
-      const videoObject = await env.BUCKET.get(videoAttachment.r2Key);
-      if (videoObject) {
-        const videoBuffer = await videoObject.arrayBuffer();
-        const videoBase64 = await arrayBufferToBase64(videoBuffer);
+      // Generate a short-lived presigned URL for the video (2 hour expiry)
+      const signed = await createR2PresignedGetUrl(
+        {
+          R2_ACCOUNT_ID: env.R2_ACCOUNT_ID,
+          R2_ACCESS_KEY_ID: env.R2_ACCESS_KEY_ID,
+          R2_SECRET_ACCESS_KEY: env.R2_SECRET_ACCESS_KEY,
+          R2_BUCKET_NAME: env.R2_BUCKET_NAME || "vidscreener",
+        },
+        videoAttachment.r2Key,
+        7200
+      );
 
-        // Gemini can process video directly - use ThinkingLevel.HIGH for thorough analysis
-        const transcriptionPrompt = `Please transcribe this video. For each segment, provide:
+      // Gemini fetches the video directly from the signed URL (no base64 encoding needed)
+      const transcriptionPrompt = `Please transcribe this video. For each segment, provide:
 1. The timestamp range
 2. A brief summary of what is said/shown
 3. Any notable events (demo, presentation, etc.)
 
 Format your response as a transcript with timestamps. Be thorough and include all spoken content.`;
 
-        videoTranscript = await chatCompletionWithVideo(
-          env,
-          {
-            inlineData: {
-              data: videoBase64,
-              mimeType: videoAttachment.mimeType || "video/mp4",
-            },
-          },
-          transcriptionPrompt,
-          { thinkingLevel: THINKING_LEVEL },
-        );
-      }
+      videoTranscript = await chatCompletionWithVideo(
+        env,
+        videoPartFromUri(signed.url, videoAttachment.mimeType || "video/mp4"),
+        transcriptionPrompt,
+        { thinkingLevel: THINKING_LEVEL },
+      );
     } catch (videoError) {
       console.error("Video transcription failed:", videoError);
       videoTranscript = "[Video transcription unavailable - please review video directly]";
@@ -176,13 +178,4 @@ export function validateStage1Input(input: unknown): input is Stage1Input {
     Array.isArray(obj.attachments) &&
     Array.isArray(obj.formFields)
   );
-}
-
-async function arrayBufferToBase64(buffer: ArrayBuffer): Promise<string> {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
 }

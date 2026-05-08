@@ -2537,7 +2537,7 @@ export async function handleEvaluatorReviewQueue(req: Request, env: Env, db: any
             projectName: project.name,
             title: video.fileName,
             status: video.reviewStatus,
-            playbackUrl: `${workerOrigin}/api/projects/${project.id}/videos/${video.id}/stream`,
+            playbackUrl: `/api/projects/${project.id}/videos/${video.id}/stream`,
           });
         }
       }
@@ -2588,6 +2588,8 @@ async function getEvaluatorVideoContext(
 
   return { evaluator, attachment, submission, project };
 }
+
+import { getPipelineStatus } from "./pipeline/handler";
 
 export async function handleEvaluatorReviewContext(
   req: Request,
@@ -2641,6 +2643,7 @@ export async function handleEvaluatorReviewContext(
       .where(eq(schema.projectVideoReviews.videoAttachmentId, videoAttachmentId));
     const review = reviewRows[0] || null;
     let rubricBreakdown: any[] = [];
+    let aiReviewJson: any = null;
     if (review?.rubricBreakdownJson) {
       try {
         rubricBreakdown = JSON.parse(review.rubricBreakdownJson);
@@ -2648,8 +2651,22 @@ export async function handleEvaluatorReviewContext(
         rubricBreakdown = [];
       }
     }
+    if (review?.aiReviewJson) {
+      try {
+        aiReviewJson = JSON.parse(review.aiReviewJson);
+      } catch {
+        aiReviewJson = null;
+      }
+    }
 
-    const videoPlaybackUrl = `${workerOrigin}/api/projects/${ctx.project.id}/videos/${ctx.attachment.id}/stream`;
+    let pipelineStatus: any = { pipelineStatus: "pending" };
+    try {
+      pipelineStatus = await getPipelineStatus(videoAttachmentId, db);
+    } catch {
+      pipelineStatus = { pipelineStatus: "pending" };
+    }
+
+    const videoPlaybackUrl = `/api/projects/${ctx.project.id}/videos/${ctx.attachment.id}/stream`;
     const attachmentItems = submissionAttachments
       .filter((attachment: any) => attachment.id !== ctx.attachment.id)
       .map((attachment: any) => ({
@@ -2657,7 +2674,7 @@ export async function handleEvaluatorReviewContext(
         fileName: attachment.fileName,
         type: attachment.attachmentType,
         formFieldKey: attachment.formFieldKey,
-        url: `${workerOrigin}/api/attachments/${attachment.id}/open`,
+        url: `/api/attachments/${attachment.id}/open`,
       }));
 
     return json(
@@ -2678,6 +2695,8 @@ export async function handleEvaluatorReviewContext(
         review: {
           rubricBreakdown,
         },
+        pipelineStatus,
+        aiReviewJson,
       },
       200,
       corsHeaders
@@ -3380,6 +3399,180 @@ export async function handleConfirmUpload(
     let message = "Internal server error";
     if (e instanceof Error) message = e.message;
     console.error("/api/upload/confirm error:", e);
+    return json({ error: message }, 500, corsHeaders);
+  }
+}
+
+// ─── Python GCP Pipeline Integration ─────────────────────────────────────────
+
+export async function handleGetSubmissionForPipeline(
+  req: Request,
+  env: Env,
+  db: any,
+  submissionId: number
+) {
+  const corsHeaders = getCorsHeaders(req, env);
+  try {
+    // No auth required — called by the Python GCP pipeline script
+    const submissionRows = await db
+      .select()
+      .from(schema.projectFormSubmissions)
+      .where(eq(schema.projectFormSubmissions.id, submissionId));
+    if (submissionRows.length === 0) {
+      return json({ error: "Submission not found" }, 404, corsHeaders);
+    }
+    const submission = submissionRows[0];
+
+    // Get attachments
+    const attachments = await db
+      .select()
+      .from(schema.projectFormSubmissionAttachments)
+      .where(eq(schema.projectFormSubmissionAttachments.submissionId, submissionId));
+
+    // Get rubrics
+    const rubrics = await db
+      .select()
+      .from(schema.projectRubrics)
+      .where(eq(schema.projectRubrics.projectId, submission.projectId));
+
+    return json({
+      submission: {
+        id: submission.id,
+        project_id: submission.projectId,
+        fields_json: submission.fieldsJson,
+        submitted_at: submission.submittedAt,
+      },
+      attachments: attachments.map((a: any) => ({
+        id: a.id,
+        r2_key: a.r2Key,
+        file_name: a.fileName,
+        mime_type: a.mimeType,
+        attachment_type: a.attachmentType,
+        file_size: a.fileSize,
+      })),
+      rubrics: rubrics.map((r: any) => ({
+        id: r.id,
+        title: r.title,
+        description: r.description,
+        weight: r.weight,
+        score_range: { min: 1, max: 10 },
+      })),
+    }, 200, corsHeaders);
+  } catch (e) {
+    let message = "Internal server error";
+    if (e instanceof Error) message = e.message;
+    console.error(`/api/submissions/${submissionId} error:`, e);
+    return json({ error: message }, 500, corsHeaders);
+  }
+}
+
+export async function handleWriteEvaluation(
+  req: Request,
+  env: Env,
+  db: any,
+  submissionId: number
+) {
+  const corsHeaders = getCorsHeaders(req, env);
+  try {
+    const body = await req.json() as any;
+    const {
+      videoAttachmentId,
+      projectId,
+      stage1,
+      stage2,
+      modelUsed,
+      processingTimestamps,
+    } = body;
+
+    // Find the video attachment to get the submission id
+    const attachmentRows = await db
+      .select()
+      .from(schema.projectFormSubmissionAttachments)
+      .where(eq(schema.projectFormSubmissionAttachments.id, videoAttachmentId));
+    if (attachmentRows.length === 0) {
+      return json({ error: "Video attachment not found" }, 404, corsHeaders);
+    }
+    const attachment = attachmentRows[0];
+
+    // Build the combined AIReviewJson
+    const aiReviewJson = {
+      stage1,
+      stage2,
+      pipelineVersion: "1.0",
+      modelUsed: modelUsed || "",
+      processingTimestamps: processingTimestamps || {},
+    };
+
+    // Upsert project_video_reviews
+    const existingReview = await db
+      .select()
+      .from(schema.projectVideoReviews)
+      .where(eq(schema.projectVideoReviews.videoAttachmentId, videoAttachmentId));
+
+    if (existingReview.length > 0) {
+      await db
+        .update(schema.projectVideoReviews)
+        .set({
+          aiReviewJson: JSON.stringify(aiReviewJson),
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(schema.projectVideoReviews.videoAttachmentId, videoAttachmentId));
+    } else {
+      // Get the evaluator id — use the system/"ai" evaluator placeholder (id 1)
+      const evaluatorRows = await db.select().from(schema.evaluators).limit(1);
+      const evaluatorId = evaluatorRows[0]?.id ?? 1;
+
+      await db.insert(schema.projectVideoReviews).values({
+        videoAttachmentId,
+        projectId,
+        evaluatorId,
+        rubricBreakdownJson: JSON.stringify([]),
+        aiReviewJson: JSON.stringify(aiReviewJson),
+      });
+    }
+
+    // Upsert project_video_review_stages
+    const existingStages = await db
+      .select()
+      .from(schema.projectVideoReviewStages)
+      .where(eq(schema.projectVideoReviewStages.videoAttachmentId, videoAttachmentId));
+
+    if (existingStages.length > 0) {
+      await db
+        .update(schema.projectVideoReviewStages)
+        .set({
+          stage1Output: JSON.stringify(stage1),
+          stage1Status: "completed",
+          stage1CompletedAt: processingTimestamps?.stage1CompletedAt || new Date().toISOString(),
+          stage2Output: JSON.stringify(stage2),
+          stage2Status: "completed",
+          stage2CompletedAt: processingTimestamps?.stage2CompletedAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(schema.projectVideoReviewStages.videoAttachmentId, videoAttachmentId));
+    } else {
+      await db.insert(schema.projectVideoReviewStages).values({
+        videoAttachmentId,
+        stage1Status: "completed",
+        stage1Output: JSON.stringify(stage1),
+        stage1CompletedAt: processingTimestamps?.stage1CompletedAt || new Date().toISOString(),
+        stage2Status: "completed",
+        stage2Output: JSON.stringify(stage2),
+        stage2CompletedAt: processingTimestamps?.stage2CompletedAt || new Date().toISOString(),
+      });
+    }
+
+    // Update attachment pipeline_status
+    await db
+      .update(schema.projectFormSubmissionAttachments)
+      .set({ pipelineStatus: "completed" })
+      .where(eq(schema.projectFormSubmissionAttachments.id, videoAttachmentId));
+
+    return json({ status: "success", submissionId, videoAttachmentId }, 200, corsHeaders);
+  } catch (e) {
+    let message = "Internal server error";
+    if (e instanceof Error) message = e.message;
+    console.error(`/api/submissions/${submissionId}/evaluation error:`, e);
     return json({ error: message }, 500, corsHeaders);
   }
 }
