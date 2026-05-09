@@ -106,13 +106,9 @@ def transcribe_video(
             features=features,
         )
 
-        # Use batch_recognize for large file support
-        audio_gs_uri = gs_uri
-        if r2_client is not None and r2_key is not None:
-            audio_gs_uri, audio_size = _extract_audio_to_gcs(r2_client, r2_key, gcp_config)
-            gcs_client = storage.Client(project=gcp_config.project_id)
-            bucket_name = audio_gs_uri.replace("gs://", "").split("/")[0]
-            output_object = f"temp-uploads/{uuid.uuid4()}/transcript.json"
+        # Always extract audio to WAV for reliable speech recognition
+        # The original video may have mixed audio tracks or codec issues
+        audio_gs_uri, audio_size = _extract_audio_to_gcs(r2_client, r2_key, gcp_config)
 
         request = cloud_speech.BatchRecognizeRequest(
             recognizer=f"projects/{gcp_config.project_id}/locations/global/recognizers/_",

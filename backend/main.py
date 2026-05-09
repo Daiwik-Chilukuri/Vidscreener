@@ -64,6 +64,7 @@ def run_pipeline(submission_id: int, config: Config) -> Dict[str, Any]:
                 data = d1.get_submission_and_attachments(submission_id)
                 submission = data.get("submission", {})
                 attachments = data.get("attachments", [])
+                rubrics = data.get("rubrics", [])
 
                 fields_json = submission.get("fields_json", {})
                 if isinstance(fields_json, str):
@@ -198,13 +199,9 @@ def run_pipeline(submission_id: int, config: Config) -> Dict[str, Any]:
             # ─── STEP 5: Stage 3 — Video Grading ────────────────────────────────
             stage2_started_at = datetime.now(timezone.utc).isoformat()
 
-            with tracer.start_span("stage3_video_grading", {"num_rubrics": 5}) as span:
-                # Get rubrics from D1 or use defaults
-                try:
-                    rubrics = d1.get_rubrics_for_project(project_id)
-                    if not rubrics:
-                        rubrics = get_default_rubrics()
-                except Exception:
+            with tracer.start_span("stage3_video_grading", {"num_rubrics": len(rubrics)}) as span:
+                # Use rubrics fetched in step 1 (from pipeline endpoint, no auth required)
+                if not rubrics:
                     rubrics = get_default_rubrics()
 
                 grading_result = grade_video(

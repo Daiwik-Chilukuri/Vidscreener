@@ -19,7 +19,7 @@ export default function SiteNavbar({ user }: { user: SessionUser }) {
               </Link>
             </>
           ) : (
-            <BrandLogo href="/" iconOnly />
+            <BrandLogo href="/" />
           )}
         </div>
 

@@ -18,11 +18,15 @@ class D1Client:
 
     def get_submission_and_attachments(self, submission_id: int) -> Dict[str, Any]:
         """
-        Fetch submission metadata + attachments by submission_id.
+        Fetch submission metadata + attachments + rubrics by submission_id.
+        Uses the pipeline endpoint that has no auth requirement.
         Returns: {
             "submission": { id, project_id, fields_json, submitted_at, ... },
             "attachments": [
                 { id, r2_key, file_name, mime_type, attachment_type, file_size }
+            ],
+            "rubrics": [
+                { id, title, description, weight, score_range }
             ]
         }
         """
@@ -32,7 +36,7 @@ class D1Client:
         return resp.json()
 
     def get_rubrics_for_project(self, project_id: int) -> List[Dict[str, Any]]:
-        """Fetch rubrics for a project."""
+        """Fetch rubrics for a project. Requires admin auth — use get_submission_and_attachments() instead for pipeline use."""
         url = f"{self.base_url}/api/projects/{project_id}/rubrics"
         resp = self.session.get(url, timeout=30)
         resp.raise_for_status()

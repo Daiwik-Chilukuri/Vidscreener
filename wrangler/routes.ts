@@ -2659,6 +2659,11 @@ export async function handleEvaluatorReviewContext(
       }
     }
 
+    // Flatten stage2 fields to top level for the frontend
+    // The frontend expects: overallScore, rubricScores, keyMoments, confidenceTimeline, flaggedIssues
+    const stage2 = aiReviewJson?.stage2 || {};
+    const stage1Data = aiReviewJson?.stage1 || {};
+
     let pipelineStatus: any = { pipelineStatus: "pending" };
     try {
       pipelineStatus = await getPipelineStatus(videoAttachmentId, db);
@@ -2666,7 +2671,7 @@ export async function handleEvaluatorReviewContext(
       pipelineStatus = { pipelineStatus: "pending" };
     }
 
-    const videoPlaybackUrl = `/api/projects/${ctx.project.id}/videos/${ctx.attachment.id}/stream`;
+    const videoPlaybackUrl = `${workerOrigin}/api/projects/${ctx.project.id}/videos/${ctx.attachment.id}/stream`;
     const attachmentItems = submissionAttachments
       .filter((attachment: any) => attachment.id !== ctx.attachment.id)
       .map((attachment: any) => ({
@@ -2696,7 +2701,16 @@ export async function handleEvaluatorReviewContext(
           rubricBreakdown,
         },
         pipelineStatus,
+        // Flatten stage2 fields for frontend use
+        overallScore: stage2.overallScore ?? null,
+        rubricScores: stage2.rubricScores ?? [],
+        keyMoments: stage2.keyMoments ?? [],
+        confidenceTimeline: stage2.confidenceTimeline ?? [],
+        flaggedIssues: stage2.flaggedIssues ?? [],
+        // Keep full structure for deep access
         aiReviewJson,
+        // Surface transcript for AI chat panel
+        transcript: stage1Data.videoTranscript ?? null,
       },
       200,
       corsHeaders

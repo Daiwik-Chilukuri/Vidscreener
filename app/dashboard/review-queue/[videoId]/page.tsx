@@ -50,6 +50,14 @@ type Payload = {
   attachments: Attachment[];
   review: { rubricBreakdown: ReviewItem[] };
   pipelineStatus: PipelineStatus;
+  // Flattened stage2 fields for direct frontend access
+  overallScore: number | null;
+  rubricScores: any[];
+  keyMoments: any[];
+  confidenceTimeline: any[];
+  flaggedIssues: string[];
+  transcript: string | null;
+  // Keep full structure for deep access where needed
   aiReviewJson: any;
 };
 
@@ -145,8 +153,8 @@ export default function EvaluatorReviewPage() {
 
           // Determine the AI score for this rubric
           let aiScore = 0;
-          if (dataToUse.aiReviewJson?.rubricScores?.length) {
-            const rs = dataToUse.aiReviewJson.rubricScores.find((r: any) => r.rubricId === rubric.id);
+          if (dataToUse.rubricScores?.length) {
+            const rs = dataToUse.rubricScores.find((r: any) => r.rubricId === rubric.id);
             if (rs) {
               const maxVal = rs.scoreRange?.max || rubric.weight || 10;
               // Normalize to 0-10 scale
@@ -254,10 +262,10 @@ export default function EvaluatorReviewPage() {
       if (rating > 0) completed += 1;
       totalScore += (rating / 10) * rubric.weight;
     }
-    // Use real AI scores from aiReviewJson if available
+    // Use real AI scores from flattened stage2 field if available
     let totalAiScore = 0;
-    if (data.aiReviewJson?.overallScore) {
-      totalAiScore = Math.round(data.aiReviewJson.overallScore);
+    if (data.overallScore) {
+      totalAiScore = Math.round(Number(data.overallScore));
     }
     return { completed, total, totalScore: Number(totalScore.toFixed(2)), totalAiScore: Number(totalAiScore.toFixed(2)) };
   }, [data, reviewValues]);
@@ -301,7 +309,7 @@ export default function EvaluatorReviewPage() {
       </div>
 
       {/* Not yet triggered */}
-      {isNotTriggered ? (
+      {/* {isNotTriggered ? (
         <div className="flex flex-col items-center justify-center flex-1 gap-6 py-16">
           <div className="w-16 h-16 rounded-full bg-[var(--surface-1)] border border-[var(--border-soft)] flex items-center justify-center">
             <svg className="w-8 h-8 text-[var(--muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
@@ -342,10 +350,10 @@ export default function EvaluatorReviewPage() {
             </button>
           </div>
         </div>
-      ) : null}
+      ) : null} */}
 
       {/* AI has run, failed, or stuck — show Add to AI Pipeline to retry */}
-      {hasRunOrFailed && !isCompleted ? (
+      {/* {hasRunOrFailed && !isCompleted ? (
         <div className="flex flex-col items-center justify-center flex-1 gap-6 py-16">
           <div className="w-16 h-16 rounded-full bg-[var(--surface-1)] border border-[var(--border-soft)] flex items-center justify-center">
             <svg className="w-8 h-8 text-[var(--muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
@@ -386,7 +394,7 @@ export default function EvaluatorReviewPage() {
             </button>
           </div>
         </div>
-      ) : null}
+      ) : null} */}
 
       {/* Main Studio Split Grid */}
       {isCompleted ? (
@@ -426,7 +434,7 @@ export default function EvaluatorReviewPage() {
           <div className="flex-1 overflow-y-auto scroll-subtle p-5 md:p-6">
 
             {/* 1. AI REVIEW SECTION */}
-            {activePanel === "ai_review" && data.aiReviewJson ? (
+            {activePanel === "ai_review" && (data.overallScore != null || data.aiReviewJson) ? (
               <div className="flex flex-col h-full animate-fade-in-up">
 
                 {/* AI Review Header with Circular SVG Score Indicator */}
@@ -446,7 +454,7 @@ export default function EvaluatorReviewPage() {
                              className="text-emerald-500 transition-all duration-1000 ease-out fill-transparent"
                              strokeWidth="5.5"
                              strokeDasharray={CIRCUMFERENCE}
-                             strokeDashoffset={isNaN(Number(data.aiReviewJson.overallScore)) ? CIRCUMFERENCE : CIRCUMFERENCE - (Number(data.aiReviewJson.overallScore) / 100) * CIRCUMFERENCE}
+                             strokeDashoffset={data.overallScore == null ? CIRCUMFERENCE : CIRCUMFERENCE - (Number(data.overallScore) / 100) * CIRCUMFERENCE}
                              strokeLinecap="round"
                              stroke="currentColor"
                              r={RADIUS} cx="35" cy="35"
@@ -454,13 +462,13 @@ export default function EvaluatorReviewPage() {
                          </svg>
                          <div className="absolute inset-0 flex flex-col items-center justify-center pt-[2px]">
                             <span className="text-[19px] font-extrabold tracking-tighter text-[var(--foreground)] leading-none">
-                               {isNaN(Number(data.aiReviewJson.overallScore)) ? 0 : Math.round(Number(data.aiReviewJson.overallScore))}
+                               {data.overallScore == null ? 0 : Math.round(Number(data.overallScore))}
                             </span>
                          </div>
                       </div>
                       {(() => {
-                        const avgConfidence = data.aiReviewJson.rubricScores?.length
-                          ? data.aiReviewJson.rubricScores.reduce((s: number, r: any) => s + (r.confidenceScore || 0), 0) / data.aiReviewJson.rubricScores.length
+                        const avgConfidence = data.rubricScores?.length
+                          ? data.rubricScores.reduce((s: number, r: any) => s + (r.confidenceScore || 0), 0) / data.rubricScores.length
                           : 0;
                         const label = avgConfidence >= 0.8 ? "High Confidence" : avgConfidence >= 0.5 ? "Medium Confidence" : "Low Confidence";
                         const colorClass = avgConfidence >= 0.8 ? "text-emerald-400 bg-emerald-900/30 border-emerald-800" : avgConfidence >= 0.5 ? "text-amber-400 bg-amber-900/30 border-amber-800" : "text-rose-400 bg-rose-900/30 border-rose-800";
@@ -471,17 +479,17 @@ export default function EvaluatorReviewPage() {
                    </div>
                 </div>
 
-                {data.aiReviewJson.rubricScores?.[0]?.justification ? (
+                {data.rubricScores?.[0]?.justification ? (
                   <p className="text-[13.5px] text-[var(--muted)] leading-relaxed mb-6">
-                    {data.aiReviewJson.rubricScores[0].justification}
+                    {data.rubricScores[0].justification}
                   </p>
                 ) : null}
 
-                {data.aiReviewJson.keyMoments?.length ? (
+                {data.keyMoments?.length ? (
                   <>
                     <h3 className="text-[11px] font-bold text-[var(--muted)] mb-3 tracking-wide uppercase">Key Moments</h3>
                     <div className="space-y-2.5 mb-8">
-                      {data.aiReviewJson.keyMoments.map((moment: any, i: number) => {
+                      {data.keyMoments.map((moment: any, i: number) => {
                         const startSeconds = _timestampToSeconds(moment.timestampStart);
                         return (
                           <div key={i} onClick={() => seekToTime(startSeconds)} className="flex gap-3 border border-[var(--border-soft)] rounded-lg p-3 hover:border-[var(--foreground)] transition-colors cursor-pointer">
@@ -497,17 +505,17 @@ export default function EvaluatorReviewPage() {
                   </>
                 ) : null}
 
-                {data.aiReviewJson.rubricScores?.length ? (
+                {data.rubricScores?.length ? (
                   <>
                     <h3 className="text-[11px] font-bold text-[var(--muted)] mb-3 tracking-wide uppercase">Per Rubric AI Score</h3>
                     <div className="space-y-2 mb-8">
-                      {data.aiReviewJson.rubricScores.map((rs: any) => {
+                      {data.rubricScores.map((rs: any) => {
                         const rubric = data.rubrics.find((r: any) => r.id === rs.rubricId);
                         return (
                           <div key={rs.rubricId} className="flex items-center justify-between text-[13px] border-b border-[var(--border-soft)] pb-2 last:border-0 last:pb-0">
                             <span className="text-[var(--foreground)] font-medium">{rs.rubricTitle || rubric?.title || `Rubric ${rs.rubricId}`}</span>
                             <span className="font-mono font-bold text-[var(--foreground)] bg-[var(--surface-2)] px-2 py-0.5 rounded border border-[var(--border-strong)] shadow-sm">
-                              {Math.round(rs.score)}/{rs.scoreRange?.max || rubric?.weight || 10}
+                              {Math.round(rs.score)}/{rubric?.weight || 10}
                             </span>
                           </div>
                         );
@@ -516,12 +524,12 @@ export default function EvaluatorReviewPage() {
                   </>
                 ) : null}
 
-                {data.aiReviewJson.confidenceTimeline?.length ? (
+                {data.confidenceTimeline?.length ? (
                   <>
                     <h3 className="text-[11px] font-bold text-[var(--muted)] mb-3 tracking-wide uppercase">Confidence Signal Block</h3>
                     <div className="bg-[var(--surface-1)] border border-[var(--border-strong)] rounded-xl p-5 shadow-sm">
                        <div className="flex w-full h-[26px] rounded-md overflow-hidden ring-1 ring-black/5 shadow-inner">
-                         {data.aiReviewJson.confidenceTimeline.map((entry: any, i: number) => {
+                         {data.confidenceTimeline.map((entry: any, i: number) => {
                            const seconds = _timestampToSeconds(entry.timestamp);
                            const colorClass = entry.confidence >= 0.7 ? "bg-emerald-500" : entry.confidence >= 0.4 ? "bg-amber-400" : "bg-rose-500";
                            return (
@@ -539,11 +547,11 @@ export default function EvaluatorReviewPage() {
                   </>
                 ) : null}
 
-                {data.aiReviewJson.flaggedIssues?.length ? (
+                {data.flaggedIssues?.length ? (
                   <div className="mt-6 p-4 bg-rose-900/20 border border-rose-800/40 rounded-xl">
                     <h3 className="text-[11px] font-bold text-rose-400/80 mb-2 tracking-wide uppercase">Flagged Issues</h3>
                     <ul className="space-y-1">
-                      {data.aiReviewJson.flaggedIssues.map((issue: string, i: number) => (
+                      {data.flaggedIssues.map((issue: string, i: number) => (
                         <li key={i} className="text-[12px] text-rose-300/70 flex items-start gap-2">
                           <span className="mt-0.5 text-rose-400">⚠</span>
                           {issue}
@@ -555,14 +563,15 @@ export default function EvaluatorReviewPage() {
 
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center h-full text-center py-16">
-                <div className="w-16 h-16 rounded-full bg-[var(--surface-1)] border border-[var(--border-soft)] flex items-center justify-center mb-4">
-                  <svg className="w-8 h-8 text-[var(--muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-                <p className="text-[13px] text-[var(--muted)]">AI evaluation not available.</p>
-              </div>
+              // <div className="flex flex-col items-center justify-center h-full text-center py-16">
+              //   <div className="w-16 h-16 rounded-full bg-[var(--surface-1)] border border-[var(--border-soft)] flex items-center justify-center mb-4">
+              //     <svg className="w-8 h-8 text-[var(--muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+              //       <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              //     </svg>
+              //   </div>
+              //   <p className="text-[13px] text-[var(--muted)]">AI evaluation not available.</p>
+              // </div>
+              <></>
             )}
 
             {/* 2. HUMAN REVIEW / OVERRIDE SECTION */}

@@ -18,8 +18,8 @@ export async function runStage2(input: Stage2Input, env: Env): Promise<Stage2Out
   // Build rubric list for the prompt with score ranges
   const rubricList = input.rubrics
     .map((r) => {
-      const range = r.scoreRange ? `${r.scoreRange.min}-${r.scoreRange.max}` : "1-10";
-      return `Name: ${r.title} | Description: ${r.description} | Score range: ${range}`;
+      const max = r.weight || 10;
+      return `Name: ${r.title} | Description: ${r.description} | Score range: 0-${max} (score ${max} points)`;
     })
     .join("\n");
 
@@ -88,31 +88,28 @@ export async function runStage2(input: Stage2Input, env: Env): Promise<Stage2Out
   // Validate and normalize the response - ensure scoreRange is present
   const rubricScores: RubricScore[] = (parsedResponse.rubricScores || []).map((rs, index) => {
     const originalRubric = input.rubrics[index] || input.rubrics[0];
-    const scoreRange = rs.scoreRange || originalRubric.scoreRange || { min: 1, max: 10 };
+    const scoreRange = rs.scoreRange || originalRubric.scoreRange || { min: 0, max: originalRubric.weight || 10 };
 
-    // Normalize score to 0-100 scale
-    const range = scoreRange.max - scoreRange.min;
-    const normalizedScore = range > 0 ? ((rs.score - scoreRange.min) / range) * 100 : 50;
+    // Clamp score to the rubric's own scale (0 to max weight)
+    const maxAllowed = scoreRange.max;
+    const clampedScore = Math.max(0, Math.min(maxAllowed, rs.score ?? 0));
 
     return {
       rubricId: rs.rubricId || originalRubric.id,
       rubricTitle: rs.rubricTitle || originalRubric.title,
       weight: rs.weight || originalRubric.weight,
       scoreRange,
-      score: Math.round(normalizedScore), // Normalized to 0-100
+      score: Math.round(clampedScore),
       justification: rs.justification || "",
       timestampEvidence: rs.timestampEvidence || [],
       confidenceScore: Math.min(1, Math.max(0, rs.confidenceScore || 0.5)),
     };
   });
 
-  // Calculate overall score as weighted average (already normalized to 0-100)
-  let overallScore = 50;
+  // Overall score = simple sum of all rubric scores (rubric weights already sum to 100)
+  let overallScore = 0;
   if (rubricScores.length > 0) {
-    const totalWeight = rubricScores.reduce((sum, rs) => sum + rs.weight, 0);
-    if (totalWeight > 0) {
-      overallScore = rubricScores.reduce((sum, rs) => sum + (rs.score * rs.weight) / totalWeight, 0);
-    }
+    overallScore = rubricScores.reduce((sum, rs) => sum + rs.score, 0);
   }
 
   return {

@@ -91,9 +91,9 @@ IMPORTANT RULES:
 - If you say "at 02:30 the presenter shows a demo", you MUST cite the exact transcript segment for that timestamp
 - Confidence spikes when: demo is shown, key insights are shared, specific evidence is cited
 - Lower confidence when: audio unclear, conflicting information, insufficient evidence
-- Score each rubric criterion within its provided score range (NOT necessarily 1-10)
-- Score MUST be normalized to a 0-100 scale for comparison across rubrics with different ranges
-- Provide the overall weighted score
+- Score each rubric on its OWN scale: 0 to the rubric's max weight (e.g., if weight=10, score from 0-10; if weight=5, score from 0-5)
+- IMPORTANT: Never score above the rubric's max weight
+- Overall score is the SIMPLE SUM of all rubric scores (since rubric weights already sum to 100)
 
 Return your analysis as a JSON object:
 {
