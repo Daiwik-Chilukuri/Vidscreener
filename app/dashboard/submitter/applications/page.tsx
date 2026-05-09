@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-const API = process.env.NEXT_PUBLIC_WORKER_API_BASE_URL || "http://localhost:8787";
+import { WORKER_API_BASE_URL } from "../../../lib/api";
 
 type ReviewProgress = { total: number; reviewed: number };
 type Submission = { id: number; submittedAt: string; reviewProgress: ReviewProgress | null };
@@ -81,7 +81,7 @@ export default function SubmitterApplicationsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch(`${API}/api/submitter/applications`, { credentials: "include" })
+    fetch(`${WORKER_API_BASE_URL}/api/submitter/applications`, { credentials: "include" })
       .then((r) => r.json())
       .then((raw) => {
         const data = raw as ApplicationsResponse;

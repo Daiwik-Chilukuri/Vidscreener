@@ -3,7 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-const API = process.env.NEXT_PUBLIC_WORKER_API_BASE_URL || "http://localhost:8787";
+import { WORKER_API_BASE_URL } from "../../../../../lib/api";
 
 type FormField = {
   label: string;
@@ -68,7 +68,7 @@ export default function FillApplicationPage() {
 
   useEffect(() => {
     if (!projectId) return;
-    fetch(`${API}/api/submitter/projects/${projectId}/form`, { credentials: "include" })
+    fetch(`${WORKER_API_BASE_URL}/api/submitter/projects/${projectId}/form`, { credentials: "include" })
       .then((r) => r.json())
       .then((raw) => {
         const json = raw as FormData & ErrorPayload;
@@ -115,7 +115,7 @@ export default function FillApplicationPage() {
       });
 
       // Step 1: Create submission record
-      const createRes = await fetch(`${API}/api/submitter/projects/${projectId}/create-submission`, {
+      const createRes = await fetch(`${WORKER_API_BASE_URL}/api/submitter/projects/${projectId}/create-submission`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -132,7 +132,7 @@ export default function FillApplicationPage() {
       // Step 2: Get presigned URLs (if files to upload)
       let uploads: PresignedUpload[] = [];
       if (fileList.length > 0) {
-        const presignedRes = await fetch(`${API}/api/upload/presigned`, {
+        const presignedRes = await fetch(`${WORKER_API_BASE_URL}/api/upload/presigned`, {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
@@ -171,7 +171,7 @@ export default function FillApplicationPage() {
         await Promise.all(uploadPromises);
 
         // Step 4: Confirm uploads to create attachment records
-        const confirmRes = await fetch(`${API}/api/upload/confirm`, {
+        const confirmRes = await fetch(`${WORKER_API_BASE_URL}/api/upload/confirm`, {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
@@ -194,14 +194,6 @@ export default function FillApplicationPage() {
           throw new Error(errPayload.error || "Failed to confirm uploads");
         }
       }
-
-      // Update share record with user ID
-      await fetch(`${API}/api/submitter/projects/${projectId}/submit`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ updateShareOnly: true, submissionId }),
-      });
 
       setSubmitSuccess(true);
       setTimeout(() => router.push("/dashboard/submitter/applications"), 2000);

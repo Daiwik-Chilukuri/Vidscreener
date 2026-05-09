@@ -1,23 +1,35 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import BrandLogo from "./BrandLogo";
 import type { SessionUser } from "../lib/session";
 
 export default function SiteNavbar({ user }: { user: SessionUser }) {
+  const pathname = usePathname();
+  const isDashboard = pathname?.startsWith("/dashboard");
+
   return (
     <header className="sticky top-0 z-50 border-b border-[var(--color-border)] bg-[var(--color-surface)]/90 backdrop-blur">
       <div className="mx-auto max-w-7xl px-5 sm:px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          {user ? (
-            <>
-              <Link href="/dashboard" className="inline-flex items-center gap-2.5">
-                <img src="/plakshauniversity_logo.jpg" alt="" width={28} height={28} className="rounded-md" />
-                <span className="text-[11px] text-[var(--color-text-muted)] font-medium">
-                  powered by <span className="text-[var(--color-text)] font-semibold">VidScreener</span>
-                </span>
+          {user && isDashboard ? (
+            <div className="flex items-center gap-3">
+              <Link href="/dashboard" className="flex items-center gap-2">
+                <img src="/plakshauniversity_logo.jpg" alt="" width={36} height={36} className="rounded-md" />
               </Link>
-            </>
+              <div className="flex flex-col">
+                <Link href="/dashboard" className="text-base font-semibold text-[var(--color-text)] leading-tight">
+                  Organization: Plaksha University
+                </Link>
+                <span className="text-xs text-[var(--color-text-muted)] leading-tight">
+                  powered by{" "}
+                  <Link href="/" className="text-[var(--color-text)] font-semibold hover:underline">
+                    VidScreener
+                  </Link>
+                </span>
+              </div>
+            </div>
           ) : (
             <BrandLogo href="/" />
           )}

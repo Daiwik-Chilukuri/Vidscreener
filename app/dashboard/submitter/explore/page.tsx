@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-const API = process.env.NEXT_PUBLIC_WORKER_API_BASE_URL || "http://localhost:8787";
+import { WORKER_API_BASE_URL } from "../../../lib/api";
 
 type Program = {
   id: number;
@@ -53,7 +53,7 @@ export default function ExploreProgramsPage() {
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    fetch(`${API}/api/submitter/explore`, { credentials: "include" })
+    fetch(`${WORKER_API_BASE_URL}/api/submitter/explore`, { credentials: "include" })
       .then((r) => r.json())
       .then((raw) => {
         const data = raw as ExploreResponse;
